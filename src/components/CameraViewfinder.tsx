@@ -47,7 +47,8 @@ interface PendingShotPreview {
   filmLabel: string;
 }
 
-const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
+const ZOOM_PRESETS = [1, 2, 3] as const;
+const MAX_ZOOM = 4;
 const MAX_VIDEO_SECONDS = 8;
 
 function pickSupportedVideoMime(): "video/mp4" | "video/webm" | null {
@@ -84,12 +85,17 @@ export function CameraViewfinder({
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
+  const dialDragStartXRef = useRef<number | null>(null);
+  const dialDragStartZoomRef = useRef<number>(1);
+  const hwZoomSupportedRef = useRef<boolean>(false);
 
   const [facingMode, setFacingMode] = useState<"environment" | "user">(
     "environment"
   );
   const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
   const [zoom, setZoom] = useState<number>(1);
+  const [hwZoomActive, setHwZoomActive] = useState<boolean>(false);
+  const [isScrubbingZoom, setIsScrubbingZoom] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
@@ -219,26 +225,45 @@ export function CameraViewfinder({
     };
   }, [facingMode, captureMode, isOutOfShots, startCamera, stopCamera]);
 
-  // Apply hardware zoom when supported by the device camera
+  // Apply hardware zoom ONLY if supported; never double-apply CSS/Canvas digital zoom on top
   useEffect(() => {
     const track = streamRef.current?.getVideoTracks?.()[0];
-    if (!track) return;
+    if (!track) {
+      hwZoomSupportedRef.current = false;
+      setHwZoomActive(false);
+      return;
+    }
     try {
       const caps = track.getCapabilities?.() as
         | { zoom?: { min: number; max: number } }
         | undefined;
-      if (caps?.zoom) {
+      if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
         const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoom));
         track
           .applyConstraints({
             advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
           })
-          .catch(() => {});
+          .then(() => {
+            hwZoomSupportedRef.current = true;
+            setHwZoomActive(true);
+          })
+          .catch(() => {
+            hwZoomSupportedRef.current = false;
+            setHwZoomActive(false);
+          });
+      } else {
+        hwZoomSupportedRef.current = false;
+        setHwZoomActive(false);
       }
     } catch {
-      // Fall back to digital CSS + canvas zoom
+      hwZoomSupportedRef.current = false;
+      setHwZoomActive(false);
     }
   }, [zoom, cameraReady]);
+
+  function clampZoom(val: number): number {
+    return Math.max(1, Math.min(MAX_ZOOM, Number(val.toFixed(1))));
+  }
 
   function handlePinchStart(e: React.TouchEvent) {
     if (e.touches.length === 2) {
@@ -255,16 +280,35 @@ export function CameraViewfinder({
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.hypot(dx, dy);
       const ratio = dist / pinchStartDistRef.current;
-      const nextZoom = Math.max(
-        1,
-        Math.min(3, Number((pinchStartZoomRef.current * ratio).toFixed(2)))
-      );
-      setZoom(nextZoom);
+      setZoom(clampZoom(pinchStartZoomRef.current * ratio));
     }
   }
 
   function handlePinchEnd() {
     pinchStartDistRef.current = null;
+  }
+
+  function handleZoomDialPointerDown(e: React.PointerEvent) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dialDragStartXRef.current = e.clientX;
+    dialDragStartZoomRef.current = zoom;
+    setIsScrubbingZoom(true);
+  }
+
+  function handleZoomDialPointerMove(e: React.PointerEvent) {
+    if (dialDragStartXRef.current === null) return;
+    const deltaX = e.clientX - dialDragStartXRef.current;
+    // Smooth iPhone-like horizontal scrub: ~75px drag = +1.0x zoom
+    const next = clampZoom(dialDragStartZoomRef.current + deltaX / 75);
+    setZoom(next);
+  }
+
+  function handleZoomDialPointerUp(e: React.PointerEvent) {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dialDragStartXRef.current = null;
+    setIsScrubbingZoom(false);
   }
 
   async function handleShareLink() {
@@ -407,7 +451,8 @@ export function CameraViewfinder({
       const processed = await processVideoFrameToFilm(videoRef.current, {
         mirror: facingMode === "user",
         filmStock,
-        zoom,
+        // If native hardware zoom is active on the camera track, don't double-crop digitally
+        zoom: hwZoomSupportedRef.current ? 1 : zoom,
       });
 
       const previewUrl = URL.createObjectURL(processed.blob);
@@ -580,7 +625,7 @@ export function CameraViewfinder({
                 captureMode === "photo"
                   ? activeFilmOption.previewCssFilter
                   : "contrast(1.06) saturate(1.08) sepia(0.1)",
-              transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${zoom})`,
+              transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
             }}
             className={`h-full w-full object-cover transition-[opacity,filter] duration-200 ${
               cameraReady ? "opacity-100" : "opacity-0"
@@ -629,26 +674,69 @@ export function CameraViewfinder({
           </div>
         )}
 
-        {/* Zoom Selector Pill above bottom controls */}
+        {/* iPhone-style Draggable Zoom Dial + Quick Presets */}
         {!isOutOfShots && cameraReady && !pendingShot && (
-          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur-xl">
-            {ZOOM_STEPS.map((step) => {
-              const active = Math.abs(zoom - step) < 0.22;
-              return (
-                <button
-                  key={step}
-                  type="button"
-                  onClick={() => setZoom(step)}
-                  className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
-                    active
-                      ? "bg-white text-zinc-950"
-                      : "text-zinc-300 hover:text-white"
-                  }`}
-                >
-                  {step}x
-                </button>
-              );
-            })}
+          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
+            {/* Analog ruler tick indicator while dragging */}
+            {isScrubbingZoom && (
+              <div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/75 px-4 py-1.5 backdrop-blur-xl">
+                <div className="flex items-end gap-1">
+                  {Array.from({ length: 13 }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`w-px rounded-full ${
+                        idx === 6
+                          ? "h-3.5 bg-white"
+                          : idx % 3 === 0
+                            ? "h-2.5 bg-white/50"
+                            : "h-1.5 bg-white/25"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="min-w-[36px] text-right font-mono text-xs font-semibold text-white">
+                  {zoom.toFixed(1)}x
+                </span>
+              </div>
+            )}
+
+            <div
+              onPointerDown={handleZoomDialPointerDown}
+              onPointerMove={handleZoomDialPointerMove}
+              onPointerUp={handleZoomDialPointerUp}
+              onPointerCancel={handleZoomDialPointerUp}
+              style={{ touchAction: "none" }}
+              className="flex cursor-ew-resize items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur-xl"
+              title="Yakınlaştırmak için sağa/sola kaydır"
+            >
+              {ZOOM_PRESETS.map((step) => {
+                const isSelected =
+                  !isScrubbingZoom && Math.abs(zoom - step) < 0.25;
+                return (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setZoom(step);
+                    }}
+                    className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                      isSelected
+                        ? "bg-white text-zinc-950"
+                        : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    {isSelected ? `${zoom.toFixed(1).replace(/\.0$/, "")}x` : `${step}x`}
+                  </button>
+                );
+              })}
+              {!isScrubbingZoom &&
+                ZOOM_PRESETS.every((s) => Math.abs(zoom - s) >= 0.25) && (
+                  <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-950">
+                    {zoom.toFixed(1)}x
+                  </span>
+                )}
+            </div>
           </div>
         )}
 
