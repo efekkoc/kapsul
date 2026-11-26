@@ -449,7 +449,7 @@ export function CreateCapsuleFlow() {
                         if (preset.id === "custom") {
                           setCustomRevealLocal(
                             toDateTimeLocalValue(
-                              new Date(Date.now() + 2 * 60 * 1000)
+                              new Date(Date.now() + 5 * 60 * 1000)
                             )
                           );
                         } else {
@@ -484,9 +484,9 @@ export function CreateCapsuleFlow() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] text-zinc-500">Hızlı seç:</span>
                     {[
-                      { label: "+1 dk", mins: 1 },
                       { label: "+2 dk", mins: 2 },
                       { label: "+5 dk", mins: 5 },
+                      { label: "+15 dk", mins: 15 },
                       { label: "+1 saat", mins: 60 },
                     ].map((quick) => (
                       <button
@@ -495,7 +495,10 @@ export function CreateCapsuleFlow() {
                         onClick={() =>
                           setCustomRevealLocal(
                             toDateTimeLocalValue(
-                              new Date(Date.now() + quick.mins * 60 * 1000)
+                              // Add 59s before truncating seconds so "+2 dk" is always at least 2 full minutes
+                              new Date(
+                                Date.now() + (quick.mins * 60 + 59) * 1000
+                              )
                             )
                           )
                         }
