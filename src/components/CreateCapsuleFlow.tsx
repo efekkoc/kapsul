@@ -142,8 +142,8 @@ export function CreateCapsuleFlow() {
       revealDate = computePresetRevealDate(revealPreset);
     }
 
-    if (revealDate.getTime() <= Date.now() + 10 * 1000) {
-      showToast("Yıkanma saati şu andan daha ileri bir zaman olmalı.", "error");
+    if (revealDate.getTime() <= Date.now() + 90 * 1000) {
+      showToast("Yıkanma saati en az 2 dakika sonrası olmalıdır.", "error");
       return;
     }
 
@@ -539,7 +539,7 @@ export function CreateCapsuleFlow() {
                     </button>
                   </div>
 
-                  {/* Hour & Minute steppers */}
+                  {/* Hour & Minute steppers (1-by-1 + direct numeric typing) */}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-2 py-1.5">
                       <button
@@ -553,9 +553,21 @@ export function CreateCapsuleFlow() {
                         <Minus className="h-3.5 w-3.5" />
                       </button>
                       <div className="text-center">
-                        <div className="font-mono text-sm font-semibold text-white">
-                          {String(parsedCustomDate.getHours()).padStart(2, "0")}
-                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={23}
+                          value={String(parsedCustomDate.getHours()).padStart(2, "0")}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (!Number.isNaN(val) && val >= 0 && val <= 23) {
+                              adjustCustomDate((d) => d.setHours(val));
+                            }
+                          }}
+                          aria-label="Saat"
+                          className="w-10 bg-transparent text-center font-mono text-sm font-semibold text-white focus:outline-none"
+                        />
                         <div className="text-[9px] uppercase tracking-widest text-zinc-500">
                           Saat
                         </div>
@@ -577,7 +589,7 @@ export function CreateCapsuleFlow() {
                         type="button"
                         onClick={() =>
                           adjustCustomDate((d) =>
-                            d.setMinutes(d.getMinutes() - 5)
+                            d.setMinutes(d.getMinutes() - 1)
                           )
                         }
                         aria-label="Dakikayı azalt"
@@ -586,12 +598,21 @@ export function CreateCapsuleFlow() {
                         <Minus className="h-3.5 w-3.5" />
                       </button>
                       <div className="text-center">
-                        <div className="font-mono text-sm font-semibold text-white">
-                          {String(parsedCustomDate.getMinutes()).padStart(
-                            2,
-                            "0"
-                          )}
-                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={59}
+                          value={String(parsedCustomDate.getMinutes()).padStart(2, "0")}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (!Number.isNaN(val) && val >= 0 && val <= 59) {
+                              adjustCustomDate((d) => d.setMinutes(val));
+                            }
+                          }}
+                          aria-label="Dakika"
+                          className="w-10 bg-transparent text-center font-mono text-sm font-semibold text-white focus:outline-none"
+                        />
                         <div className="text-[9px] uppercase tracking-widest text-zinc-500">
                           Dakika
                         </div>
@@ -600,7 +621,7 @@ export function CreateCapsuleFlow() {
                         type="button"
                         onClick={() =>
                           adjustCustomDate((d) =>
-                            d.setMinutes(d.getMinutes() + 5)
+                            d.setMinutes(d.getMinutes() + 1)
                           )
                         }
                         aria-label="Dakikayı artır"

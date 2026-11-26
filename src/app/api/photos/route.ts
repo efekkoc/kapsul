@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       if (
         !r2Key.startsWith(expectedPrefix) ||
         r2Key.includes("..") ||
-        !/\.(webp|jpg)$/.test(r2Key)
+        !/\.(webp|jpg|mp4|webm)$/.test(r2Key)
       ) {
         return NextResponse.json(
           { error: "Geçersiz fotoğraf anahtarı." },
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
     if (
       !r2Key.startsWith(expectedPrefix) ||
       r2Key.includes("..") ||
-      !/\.(webp|jpg)$/.test(r2Key)
+      !/\.(webp|jpg|mp4|webm)$/.test(r2Key)
     ) {
       return NextResponse.json(
         { error: "Geçersiz fotoğraf anahtarı." },

@@ -14,8 +14,8 @@ async function ensureBucket(): Promise<void> {
   if (!data) {
     await supabase.storage.createBucket(STORAGE_BUCKET, {
       public: false,
-      fileSizeLimit: 2 * 1024 * 1024,
-      allowedMimeTypes: ["image/webp", "image/jpeg"],
+      fileSizeLimit: 12 * 1024 * 1024,
+      allowedMimeTypes: ["image/webp", "image/jpeg", "video/mp4", "video/webm"],
     });
   }
   bucketEnsured = true;

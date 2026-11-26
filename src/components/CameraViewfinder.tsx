@@ -11,7 +11,9 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  Square,
   SwitchCamera,
+  Video,
   Volume2,
   VolumeX,
   X,
@@ -22,7 +24,6 @@ import {
   FILM_STOCKS,
   processVideoFrameToFilm,
   type FilmStockId,
-  type ProcessedFilmPhoto,
 } from "@/lib/film-processor";
 import { playDisposableShutterSound } from "@/lib/camera-sound";
 import { QrCodeCard } from "@/components/QrCodeCard";
@@ -38,10 +39,32 @@ interface CameraViewfinderProps {
 }
 
 interface PendingShotPreview {
-  processed: ProcessedFilmPhoto;
+  blob: Blob;
+  contentType: "image/webp" | "image/jpeg" | "video/mp4" | "video/webm";
+  mediaType: "image" | "video";
   previewUrl: string;
-  filmStock: FilmStockId;
+  filmStock: string;
   filmLabel: string;
+}
+
+const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
+const MAX_VIDEO_SECONDS = 8;
+
+function pickSupportedVideoMime(): "video/mp4" | "video/webm" | null {
+  if (typeof MediaRecorder === "undefined") return null;
+  const candidates = [
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) {
+      return mime.startsWith("video/mp4") ? "video/mp4" : "video/webm";
+    }
+  }
+  return "video/webm";
 }
 
 export function CameraViewfinder({
@@ -56,10 +79,20 @@ export function CameraViewfinder({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(1);
 
   const [facingMode, setFacingMode] = useState<"environment" | "user">(
     "environment"
   );
+  const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
+  const [zoom, setZoom] = useState<number>(1);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isProcessingFrame, setIsProcessingFrame] = useState(false);
@@ -75,10 +108,10 @@ export function CameraViewfinder({
     id: number;
     shotNumber: number;
     thumbUrl: string;
+    mediaType: "image" | "video";
   } | null>(null);
   const dockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Track optimistic shot count so user can shoot continuously with 0ms wait
   const optimisticShotsRef = useRef(shotsUsed);
   useEffect(() => {
     if (shotsUsed > optimisticShotsRef.current) {
@@ -93,6 +126,17 @@ export function CameraViewfinder({
   const isOutOfShots = shotsRemaining <= 0;
 
   const stopCamera = useCallback(() => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // Ignore stop errors on unmount
+      }
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -100,7 +144,7 @@ export function CameraViewfinder({
   }, []);
 
   const startCamera = useCallback(
-    async (mode: "environment" | "user") => {
+    async (mode: "environment" | "user", withAudio: boolean) => {
       stopCamera();
       setCameraReady(false);
       setCameraError(null);
@@ -117,14 +161,27 @@ export function CameraViewfinder({
       }
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: mode },
-            width: { ideal: 1920 },
-            height: { ideal: 1440 },
-          },
-          audio: false,
-        });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: mode },
+              width: { ideal: 1920 },
+              height: { ideal: 1440 },
+            },
+            audio: withAudio,
+          });
+        } catch {
+          // If microphone permission denied in video mode, fall back cleanly to silent video
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: mode },
+              width: { ideal: 1920 },
+              height: { ideal: 1440 },
+            },
+            audio: false,
+          });
+        }
 
         streamRef.current = stream;
 
@@ -137,7 +194,7 @@ export function CameraViewfinder({
         const name = err instanceof DOMException ? err.name : "";
         if (name === "NotAllowedError" || name === "PermissionDeniedError") {
           setCameraError(
-            "Kamera izni reddedildi. Fotoğraf çekmek için tarayıcı ayarlarından kamera izni vermelisin."
+            "Kamera izni reddedildi. Çekim yapmak için tarayıcı ayarlarından kamera izni vermelisin."
           );
         } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
           setCameraError("Bu cihazda kullanılabilir bir kamera bulunamadı.");
@@ -153,14 +210,62 @@ export function CameraViewfinder({
 
   useEffect(() => {
     if (!isOutOfShots) {
-      startCamera(facingMode);
+      startCamera(facingMode, captureMode === "video");
     } else {
       stopCamera();
     }
     return () => {
       stopCamera();
     };
-  }, [facingMode, isOutOfShots, startCamera, stopCamera]);
+  }, [facingMode, captureMode, isOutOfShots, startCamera, stopCamera]);
+
+  // Apply hardware zoom when supported by the device camera
+  useEffect(() => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (!track) return;
+    try {
+      const caps = track.getCapabilities?.() as
+        | { zoom?: { min: number; max: number } }
+        | undefined;
+      if (caps?.zoom) {
+        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoom));
+        track
+          .applyConstraints({
+            advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Fall back to digital CSS + canvas zoom
+    }
+  }, [zoom, cameraReady]);
+
+  function handlePinchStart(e: React.TouchEvent) {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoom;
+    }
+  }
+
+  function handlePinchMove(e: React.TouchEvent) {
+    if (e.touches.length === 2 && pinchStartDistRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / pinchStartDistRef.current;
+      const nextZoom = Math.max(
+        1,
+        Math.min(3, Number((pinchStartZoomRef.current * ratio).toFixed(2)))
+      );
+      setZoom(nextZoom);
+    }
+  }
+
+  function handlePinchEnd() {
+    pinchStartDistRef.current = null;
+  }
 
   async function handleShareLink() {
     const url = window.location.href;
@@ -185,15 +290,96 @@ export function CameraViewfinder({
   }
 
   function handleToggleCamera() {
-    if (isProcessingFrame || pendingShot || isOutOfShots) return;
+    if (isProcessingFrame || isRecording || pendingShot || isOutOfShots) return;
+    setZoom(1);
     setFacingMode((prev) => (prev === "environment" ? "user" : "environment"));
   }
 
-  /**
-   * Step 1: Capture frame locally (instant, ~120ms) and open approval sheet.
-   * No shot quota is consumed if the user taps "Tekrar Çek"!
-   */
-  async function handleCapture() {
+  function stopVideoRecording() {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (recorderRef.current && recorderRef.current.state === "recording") {
+      recorderRef.current.stop();
+    }
+    setIsRecording(false);
+    setRecordSeconds(0);
+  }
+
+  function startVideoRecording() {
+    const stream = streamRef.current;
+    if (!stream || isRecording || pendingShot || isOutOfShots) return;
+
+    const mimeType = pickSupportedVideoMime();
+    if (!mimeType) {
+      showToast("Tarayıcın video kaydını desteklemiyor.", "error");
+      return;
+    }
+
+    try {
+      recordedChunksRef.current = [];
+      const recorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported(mimeType) ? mimeType : undefined,
+        videoBitsPerSecond: 2_200_000,
+      });
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const finalMime: "video/mp4" | "video/webm" =
+          recorder.mimeType?.startsWith("video/mp4")
+            ? "video/mp4"
+            : "video/webm";
+        const blob = new Blob(recordedChunksRef.current, { type: finalMime });
+        recordedChunksRef.current = [];
+        if (blob.size < 1000) {
+          showToast("Video çok kısa oldu, tekrar dene.", "error");
+          return;
+        }
+        const previewUrl = URL.createObjectURL(blob);
+        setPendingShot({
+          blob,
+          contentType: finalMime,
+          mediaType: "video",
+          previewUrl,
+          filmStock: "super8_video",
+          filmLabel: "SUPER 8 · VİDEO",
+        });
+      };
+
+      recorderRef.current = recorder;
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordSeconds(0);
+
+      let elapsed = 0;
+      recordTimerRef.current = setInterval(() => {
+        elapsed += 1;
+        setRecordSeconds(elapsed);
+        if (elapsed >= MAX_VIDEO_SECONDS) {
+          stopVideoRecording();
+        }
+      }, 1000);
+    } catch {
+      showToast("Video kaydı başlatılamadı.", "error");
+    }
+  }
+
+  async function handleShutterPress() {
+    if (captureMode === "video") {
+      if (isRecording) {
+        stopVideoRecording();
+      } else {
+        startVideoRecording();
+      }
+      return;
+    }
+
     if (
       isProcessingFrame ||
       pendingShot ||
@@ -221,11 +407,14 @@ export function CameraViewfinder({
       const processed = await processVideoFrameToFilm(videoRef.current, {
         mirror: facingMode === "user",
         filmStock,
+        zoom,
       });
 
       const previewUrl = URL.createObjectURL(processed.blob);
       setPendingShot({
-        processed,
+        blob: processed.blob,
+        contentType: processed.contentType,
+        mediaType: "image",
         previewUrl,
         filmStock,
         filmLabel: activeFilmOption.label,
@@ -245,10 +434,6 @@ export function CameraViewfinder({
     setPendingShot(null);
   }
 
-  /**
-   * Step 2: Approve shot -> immediately close preview, fly Polaroid card to bottom-right
-   * corner, decrement remaining shots with 0ms wait, and upload silently in background.
-   */
   function handleApproveShot() {
     if (!pendingShot) return;
 
@@ -262,7 +447,6 @@ export function CameraViewfinder({
     optimisticShotsRef.current = nextOptimisticUsed;
     const nextRemaining = Math.max(0, capsule.max_shots - nextOptimisticUsed);
 
-    // Immediately update UI & fly screenshot-style Polaroid thumbnail to bottom-right
     onShotRecorded(nextOptimisticUsed);
 
     if (dockTimerRef.current) {
@@ -273,6 +457,7 @@ export function CameraViewfinder({
       id: dockId,
       shotNumber: nextOptimisticUsed,
       thumbUrl: shotToUpload.previewUrl,
+      mediaType: shotToUpload.mediaType,
     });
     dockTimerRef.current = setTimeout(() => {
       setDockedShot((current) => {
@@ -298,7 +483,6 @@ export function CameraViewfinder({
       );
     }
 
-    // Background upload (never blocks the next shot!)
     setPendingUploads((n) => n + 1);
     (async () => {
       try {
@@ -308,8 +492,8 @@ export function CameraViewfinder({
           body: JSON.stringify({
             slug: capsule.slug,
             guestId: guest.guestId,
-            contentType: shotToUpload.processed.contentType,
-            fileSize: shotToUpload.processed.blob.size,
+            contentType: shotToUpload.contentType,
+            fileSize: shotToUpload.blob.size,
             filmStock: shotToUpload.filmStock,
           }),
         });
@@ -326,13 +510,13 @@ export function CameraViewfinder({
         const storageRes = await fetch(urlPayload.uploadUrl, {
           method: "PUT",
           headers: {
-            "Content-Type": shotToUpload.processed.contentType,
+            "Content-Type": shotToUpload.contentType,
           },
-          body: shotToUpload.processed.blob,
+          body: shotToUpload.blob,
         });
 
         if (!storageRes.ok) {
-          throw new Error("Fotoğraf depolamaya yüklenemedi.");
+          throw new Error("Medya depolamaya yüklenemedi.");
         }
 
         const saveRes = await fetch("/api/photos", {
@@ -363,7 +547,6 @@ export function CameraViewfinder({
           onShotRecorded(optimisticShotsRef.current);
         }
       } catch (err) {
-        // Revert optimistic shot count on failure so user doesn't lose a shot
         optimisticShotsRef.current = Math.max(0, optimisticShotsRef.current - 1);
         onShotRecorded(optimisticShotsRef.current);
         const message =
@@ -379,19 +562,61 @@ export function CameraViewfinder({
 
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#060607] select-none">
-      {/* Full-screen live camera preview */}
-      <div className="relative flex-1 overflow-hidden bg-black">
+      {/* Full-screen live camera preview with pinch-to-zoom */}
+      <div
+        className="relative flex-1 overflow-hidden bg-black"
+        onTouchStart={handlePinchStart}
+        onTouchMove={handlePinchMove}
+        onTouchEnd={handlePinchEnd}
+      >
         {!isOutOfShots && (
           <video
             ref={videoRef}
             playsInline
             muted
             autoPlay
-            style={{ filter: activeFilmOption.previewCssFilter }}
-            className={`h-full w-full object-cover transition-[opacity,filter] duration-300 ${
+            style={{
+              filter:
+                captureMode === "photo"
+                  ? activeFilmOption.previewCssFilter
+                  : "contrast(1.06) saturate(1.08) sepia(0.1)",
+              transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${zoom})`,
+            }}
+            className={`h-full w-full object-cover transition-[opacity,filter] duration-200 ${
               cameraReady ? "opacity-100" : "opacity-0"
-            } ${facingMode === "user" ? "-scale-x-100" : ""}`}
+            }`}
           />
+        )}
+
+        {/* Live Fisheye circular lens preview mask */}
+        {!isOutOfShots &&
+          cameraReady &&
+          captureMode === "photo" &&
+          filmStock === "fisheye" && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(0,0,0,0.65)_72%,rgba(0,0,0,0.96)_92%)]"
+            />
+          )}
+
+        {/* Live Warm Light Leak preview tint */}
+        {!isOutOfShots &&
+          cameraReady &&
+          captureMode === "photo" &&
+          filmStock === "warm_leak" && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 bg-[linear-gradient(125deg,rgba(255,95,30,0.34)_0%,rgba(255,148,52,0.1)_32%,transparent_58%,rgba(255,60,40,0.22)_100%)] mix-blend-screen"
+            />
+          )}
+
+        {/* Recording indicator pill */}
+        {isRecording && (
+          <div className="pointer-events-none absolute left-1/2 top-24 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-rose-500/40 bg-black/70 px-3.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
+            REC 00:{String(recordSeconds).padStart(2, "0")} / 00:0
+            {MAX_VIDEO_SECONDS}
+          </div>
         )}
 
         {/* Minimal Leica-style viewfinder corner brackets */}
@@ -401,10 +626,29 @@ export function CameraViewfinder({
             <div className="absolute right-0 top-0 h-5 w-5 border-r border-t border-white/45" />
             <div className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-white/45" />
             <div className="absolute bottom-0 right-0 h-5 w-5 border-b border-r border-white/45" />
-            <div className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2">
-              <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/30" />
-              <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-white/30" />
-            </div>
+          </div>
+        )}
+
+        {/* Zoom Selector Pill above bottom controls */}
+        {!isOutOfShots && cameraReady && !pendingShot && (
+          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur-xl">
+            {ZOOM_STEPS.map((step) => {
+              const active = Math.abs(zoom - step) < 0.22;
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => setZoom(step)}
+                  className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                    active
+                      ? "bg-white text-zinc-950"
+                      : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {step}x
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -420,14 +664,20 @@ export function CameraViewfinder({
         {dockedShot && (
           <div
             key={dockedShot.id}
-            className="animate-screenshot-dock pointer-events-none absolute bottom-5 right-4 z-30 w-[92px] rounded-[6px] bg-[#F7F5F0] p-1.5 pb-2.5 shadow-[0_18px_45px_rgba(0,0,0,0.75)] ring-1 ring-black/15"
+            className="animate-screenshot-dock pointer-events-none absolute bottom-16 right-4 z-30 w-[90px] rounded-[6px] bg-[#F7F5F0] p-1.5 pb-2.5 shadow-[0_18px_45px_rgba(0,0,0,0.75)] ring-1 ring-black/15"
           >
             <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[2px] bg-zinc-900">
-              <img
-                src={dockedShot.thumbUrl}
-                alt="Zarfa eklenen poz"
-                className="h-full w-full object-cover"
-              />
+              {dockedShot.mediaType === "video" ? (
+                <div className="flex h-full w-full items-center justify-center bg-zinc-900 text-white">
+                  <Video className="h-5 w-5" />
+                </div>
+              ) : (
+                <img
+                  src={dockedShot.thumbUrl}
+                  alt="Zarfa eklenen poz"
+                  className="h-full w-full object-cover"
+                />
+              )}
             </div>
             <div className="mt-1.5 flex items-center justify-between px-0.5">
               <span className="font-mono text-[9px] font-bold tracking-tight text-zinc-900">
@@ -440,14 +690,25 @@ export function CameraViewfinder({
 
         {/* Post-capture Approval Overlay (Tekrar Çek / Zarfa Gönder) */}
         {pendingShot && (
-          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/82 px-5 backdrop-blur-xl">
+          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 px-5 backdrop-blur-xl">
             <div className="w-full max-w-xs rounded-[8px] bg-[#F6F4EF] p-3 pb-5 text-zinc-900 shadow-[0_28px_90px_rgba(0,0,0,0.85)]">
               <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
-                <img
-                  src={pendingShot.previewUrl}
-                  alt="Çekilen fotoğraf önizlemesi"
-                  className="max-h-[52dvh] w-full object-contain"
-                />
+                {pendingShot.mediaType === "video" ? (
+                  <video
+                    src={pendingShot.previewUrl}
+                    autoPlay
+                    loop
+                    playsInline
+                    controls
+                    className="max-h-[52dvh] w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={pendingShot.previewUrl}
+                    alt="Çekilen fotoğraf önizlemesi"
+                    className="max-h-[52dvh] w-full object-contain"
+                  />
+                )}
               </div>
               <div className="mt-3 flex items-center justify-between px-0.5">
                 <span className="font-serif text-base italic text-zinc-900">
@@ -505,7 +766,7 @@ export function CameraViewfinder({
             </p>
             <button
               type="button"
-              onClick={() => startCamera(facingMode)}
+              onClick={() => startCamera(facingMode, captureMode === "video")}
               className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-950 transition active:scale-95 hover:bg-zinc-200"
             >
               <RefreshCw className="h-4 w-4" />
@@ -527,7 +788,7 @@ export function CameraViewfinder({
               Filmin Kilitlendi
             </h2>
             <p className="mt-2.5 max-w-xs text-sm leading-relaxed text-zinc-400">
-              Tüm {capsule.max_shots} pozunu çektin! Fotoğraflar{" "}
+              Tüm {capsule.max_shots} pozunu çektin! Anılar{" "}
               <span className="font-medium text-zinc-100">
                 {formatTurkishDateTime(capsule.reveal_at)}
               </span>{" "}
@@ -628,31 +889,62 @@ export function CameraViewfinder({
 
       {/* Bottom tactile analog camera controls */}
       <footer
-        className="relative z-20 border-t border-white/10 bg-[#060607] px-6 pt-3.5"
+        className="relative z-20 border-t border-white/10 bg-[#060607] px-5 pt-3"
         style={{
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
         }}
       >
-        {/* 35mm Film Stock Selector Pill */}
+        {/* Mode Switcher (FOTO / VİDEO) + 5 Analog Filters */}
         {!isOutOfShots && (
-          <div className="mx-auto mb-4 flex max-w-xs items-center justify-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
-            {FILM_STOCKS.map((stock) => {
-              const selected = stock.id === filmStock;
-              return (
-                <button
-                  key={stock.id}
-                  type="button"
-                  onClick={() => setFilmStock(stock.id)}
-                  className={`flex-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider transition ${
-                    selected
-                      ? "bg-white text-zinc-950 shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {stock.shortLabel}
-                </button>
-              );
-            })}
+          <div className="mx-auto mb-3.5 max-w-md space-y-2.5">
+            <div className="flex items-center justify-center gap-5">
+              <button
+                type="button"
+                disabled={isRecording}
+                onClick={() => setCaptureMode("photo")}
+                className={`font-mono text-[11px] font-semibold tracking-[0.18em] transition ${
+                  captureMode === "photo"
+                    ? "text-white"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                FOTO
+              </button>
+              <button
+                type="button"
+                disabled={isRecording}
+                onClick={() => setCaptureMode("video")}
+                className={`font-mono text-[11px] font-semibold tracking-[0.18em] transition ${
+                  captureMode === "video"
+                    ? "text-rose-400"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                VİDEO (8SN)
+              </button>
+            </div>
+
+            {captureMode === "photo" && (
+              <div className="flex items-center justify-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
+                {FILM_STOCKS.map((stock) => {
+                  const selected = stock.id === filmStock;
+                  return (
+                    <button
+                      key={stock.id}
+                      type="button"
+                      onClick={() => setFilmStock(stock.id)}
+                      className={`flex-1 rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold tracking-wider transition ${
+                        selected
+                          ? "bg-white text-zinc-950 shadow-sm"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {stock.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -662,29 +954,48 @@ export function CameraViewfinder({
               {guest.guestName}
             </span>
             <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
-              {activeFilmOption.shortLabel}
+              {captureMode === "video" ? "SUPER 8" : activeFilmOption.shortLabel}
             </span>
           </div>
 
           <button
             type="button"
-            onClick={handleCapture}
+            onClick={handleShutterPress}
             disabled={
-              isOutOfShots || isProcessingFrame || Boolean(pendingShot) || !cameraReady
+              isOutOfShots ||
+              isProcessingFrame ||
+              Boolean(pendingShot) ||
+              !cameraReady
             }
-            aria-label={isOutOfShots ? "Poz hakkın doldu" : "Fotoğraf çek"}
-            className={`group relative flex h-[78px] w-[78px] items-center justify-center rounded-full border-[3px] transition duration-150 ${
+            aria-label={
+              isOutOfShots
+                ? "Poz hakkın doldu"
+                : captureMode === "video"
+                  ? isRecording
+                    ? "Kaydı durdur"
+                    : "Video kaydet"
+                  : "Fotoğraf çek"
+            }
+            className={`group relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-[3px] transition duration-150 ${
               isOutOfShots
                 ? "cursor-not-allowed border-zinc-800 bg-zinc-950"
-                : "border-white/90 bg-transparent active:scale-90 hover:border-white disabled:opacity-50"
+                : captureMode === "video"
+                  ? "border-rose-400/90 bg-transparent active:scale-90 disabled:opacity-50"
+                  : "border-white/90 bg-transparent active:scale-90 hover:border-white disabled:opacity-50"
             }`}
           >
             {isOutOfShots ? (
               <Lock className="h-6 w-6 text-zinc-600" />
             ) : isProcessingFrame ? (
               <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+            ) : captureMode === "video" ? (
+              isRecording ? (
+                <Square className="h-6 w-6 fill-rose-500 text-rose-500" />
+              ) : (
+                <span className="h-[58px] w-[58px] rounded-full bg-rose-500 shadow-[0_0_24px_rgba(244,63,94,0.35)] transition group-active:scale-90" />
+              )
             ) : (
-              <span className="h-[62px] w-[62px] rounded-full bg-white shadow-[0_0_24px_rgba(255,255,255,0.2)] transition group-hover:scale-[0.97] group-active:scale-90" />
+              <span className="h-[60px] w-[60px] rounded-full bg-white shadow-[0_0_24px_rgba(255,255,255,0.2)] transition group-hover:scale-[0.97] group-active:scale-90" />
             )}
           </button>
 
@@ -692,7 +1003,12 @@ export function CameraViewfinder({
             <button
               type="button"
               onClick={handleToggleCamera}
-              disabled={isOutOfShots || isProcessingFrame || Boolean(pendingShot)}
+              disabled={
+                isOutOfShots ||
+                isProcessingFrame ||
+                isRecording ||
+                Boolean(pendingShot)
+              }
               aria-label="Kamerayı çevir"
               className="flex h-12 w-12 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
             >

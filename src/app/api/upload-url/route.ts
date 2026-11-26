@@ -12,9 +12,22 @@ import {
 
 export const runtime = "nodejs";
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(["image/webp", "image/jpeg"]);
-const ALLOWED_FILMS = new Set(["kodak_gold", "ilford_bw", "cinestill_800t"]);
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 12 * 1024 * 1024;
+const ALLOWED_TYPES = new Set([
+  "image/webp",
+  "image/jpeg",
+  "video/mp4",
+  "video/webm",
+]);
+const ALLOWED_FILMS = new Set([
+  "kodak_gold",
+  "ilford_bw",
+  "cinestill_800t",
+  "fisheye",
+  "warm_leak",
+  "super8_video",
+]);
 
 export async function POST(request: Request) {
   try {
@@ -44,16 +57,25 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!ALLOWED_TYPES.has(contentType)) {
+    const baseContentType = contentType.split(";")[0].trim();
+
+    if (!ALLOWED_TYPES.has(baseContentType)) {
       return NextResponse.json(
-        { error: "Yalnızca WebP veya JPEG görseller desteklenir." },
+        { error: "Yalnızca WebP, JPEG, MP4 veya WebM desteklenir." },
         { status: 400 }
       );
     }
 
-    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_FILE_BYTES) {
+    const isVideo = baseContentType.startsWith("video/");
+    const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+
+    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
       return NextResponse.json(
-        { error: "Fotoğraf boyutu izin verilen sınırı aşıyor." },
+        {
+          error: isVideo
+            ? "Video boyutu en fazla 12 MB olabilir."
+            : "Fotoğraf boyutu izin verilen sınırı aşıyor.",
+        },
         { status: 400 }
       );
     }
@@ -125,13 +147,24 @@ export async function POST(request: Request) {
     }
 
     const photoId = randomUUID();
-    const ext = contentType === "image/webp" ? "webp" : "jpg";
+    const ext =
+      baseContentType === "image/webp"
+        ? "webp"
+        : baseContentType === "image/jpeg"
+          ? "jpg"
+          : baseContentType === "video/mp4"
+            ? "mp4"
+            : "webm";
     const r2Key = `capsules/${capsule.id}/${photoId}__${filmStock}.${ext}`;
 
     const uploadUrl = isR2Configured()
       ? await createPresignedUploadUrl({
           key: r2Key,
-          contentType: contentType as "image/webp" | "image/jpeg",
+          contentType: baseContentType as
+            | "image/webp"
+            | "image/jpeg"
+            | "video/mp4"
+            | "video/webm",
           contentLength: fileSize,
           expiresInSeconds: 120,
         })

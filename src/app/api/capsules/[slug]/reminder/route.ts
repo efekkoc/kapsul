@@ -89,7 +89,6 @@ export async function GET(
       `SUMMARY:${summary}`,
       `DESCRIPTION:${description}`,
       `URL:${capsuleUrl}`,
-      `LOCATION:${escapeIcsText(capsuleUrl)}`,
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
       `DESCRIPTION:${summary}`,

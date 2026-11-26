@@ -45,7 +45,7 @@ function getR2Client(): { client: S3Client; bucketName: string } {
  */
 export async function createPresignedUploadUrl(params: {
   key: string;
-  contentType: "image/webp" | "image/jpeg";
+  contentType: "image/webp" | "image/jpeg" | "video/mp4" | "video/webm";
   contentLength: number;
   expiresInSeconds?: number;
 }): Promise<string> {

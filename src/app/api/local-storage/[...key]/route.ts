@@ -11,10 +11,10 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_LOCAL_BYTES = 2 * 1024 * 1024;
+const MAX_LOCAL_BYTES = 12 * 1024 * 1024;
 
 function extractCapsuleIdFromKey(r2Key: string): string | null {
-  const match = r2Key.match(/^capsules\/([^/]+)\/[^/]+\.(webp|jpg)$/);
+  const match = r2Key.match(/^capsules\/([^/]+)\/[^/]+\.(webp|jpg|mp4|webm)$/);
   return match ? match[1] : null;
 }
 
@@ -106,7 +106,13 @@ export async function GET(
     }
 
     const bytes = await localReadUploadBytes(r2Key);
-    const contentType = r2Key.endsWith(".jpg") ? "image/jpeg" : "image/webp";
+    const contentType = r2Key.endsWith(".jpg")
+      ? "image/jpeg"
+      : r2Key.endsWith(".mp4")
+        ? "video/mp4"
+        : r2Key.endsWith(".webm")
+          ? "video/webm"
+          : "image/webp";
 
     return new NextResponse(new Uint8Array(bytes), {
       status: 200,

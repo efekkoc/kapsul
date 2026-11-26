@@ -14,6 +14,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function extractFilmLabelFromKey(r2Key: string): string {
+  if (r2Key.includes("__super8_video.") || /\.(mp4|webm)$/.test(r2Key)) {
+    return "SUPER 8 · VİDEO";
+  }
+  if (r2Key.includes("__fisheye.")) return "BALIK GÖZÜ 16MM";
+  if (r2Key.includes("__warm_leak.")) return "35MM IŞIK SIZINTISI";
   if (r2Key.includes("__ilford_bw.")) return "ILFORD HP5 B&W";
   if (r2Key.includes("__cinestill_800t.")) return "CINESTILL 800T";
   if (r2Key.includes("__kodak_gold.")) return "KODAK GOLD 200";
@@ -130,11 +135,13 @@ export async function GET(
             ? await createSupabaseSignedDownloadUrl(photo.r2_key, 900)
             : `/api/local-storage/${photo.r2_key}`;
 
+        const isVideo = /\.(mp4|webm)$/.test(photo.r2_key);
         return {
           id: photo.id,
           guestId: photo.guest_id,
           guestName: photo.guest_name,
           url,
+          mediaType: isVideo ? "video" : "image",
           filmLabel: extractFilmLabelFromKey(photo.r2_key),
           createdAt: photo.created_at,
         };

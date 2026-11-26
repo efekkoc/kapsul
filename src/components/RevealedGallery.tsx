@@ -66,10 +66,18 @@ function sanitizeFilename(input: string): string {
 }
 
 function guessExtensionFromBlob(blob: Blob, url: string): string {
-  if (blob.type === "image/jpeg") return "jpg";
+  if (blob.type.startsWith("video/mp4") || url.includes(".mp4")) return "mp4";
+  if (blob.type.startsWith("video/webm") || url.includes(".webm")) return "webm";
+  if (blob.type === "image/jpeg" || url.includes(".jpg")) return "jpg";
   if (blob.type === "image/webp") return "webp";
-  if (url.includes(".jpg")) return "jpg";
   return "webp";
+}
+
+function guessMimeFromExt(ext: string): string {
+  if (ext === "mp4") return "video/mp4";
+  if (ext === "webm") return "video/webm";
+  if (ext === "jpg") return "image/jpeg";
+  return "image/webp";
 }
 
 /**
@@ -270,7 +278,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       if (!response.ok) throw new Error("İndirme başarısız.");
       const blob = await response.blob();
       const ext = guessExtensionFromBlob(blob, photo.url);
-      const mimeType = ext === "jpg" ? "image/jpeg" : "image/webp";
+      const mimeType = guessMimeFromExt(ext);
       const filename = `${sanitizeFilename(capsule.title)}-${String(
         index + 1
       ).padStart(2, "0")}-${sanitizeFilename(photo.guestName)}.${ext}`;
@@ -324,7 +332,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         if (!res.ok) continue;
         const blob = await res.blob();
         const ext = guessExtensionFromBlob(blob, photo.url);
-        const mimeType = ext === "jpg" ? "image/jpeg" : "image/webp";
+        const mimeType = guessMimeFromExt(ext);
         const filename = `${sanitizeFilename(capsule.title)}-${String(
           i + 1
         ).padStart(2, "0")}-${sanitizeFilename(photo.guestName)}.${ext}`;
@@ -419,11 +427,16 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
   async function handleExportStoryCard() {
     if (isExportingStory || photos.length === 0) return;
+    const imagePhotos = photos.filter((p) => p.mediaType !== "video");
+    if (imagePhotos.length === 0) {
+      showToast("Story kartı için en az bir fotoğraf gerekli.", "info");
+      return;
+    }
     setIsExportingStory(true);
     try {
       const blob = await generateStoryRecapBlob({
         capsule,
-        photos,
+        photos: imagePhotos,
         participantCount: gallery?.participantCount ?? 1,
       });
 
@@ -731,16 +744,29 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       onClick={() => setActiveIndex(index)}
                       className="block w-full rounded-[6px] bg-[#F6F4EF] p-3 pb-5 text-left text-zinc-900 shadow-[0_24px_60px_rgba(0,0,0,0.72)] ring-1 ring-black/15 transition focus:outline-none focus:ring-2 focus:ring-white"
                     >
-                      {/* Photo frame */}
+                      {/* Photo / Video frame */}
                       <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
-                        <img
-                          src={photo.url}
-                          alt={`${photo.guestName} tarafından çekilen fotoğraf`}
-                          decoding="async"
-                          className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
-                        />
+                        {photo.mediaType === "video" ? (
+                          <video
+                            src={photo.url}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            className="aspect-[4/3] w-full object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={photo.url}
+                            alt={`${photo.guestName} tarafından çekilen fotoğraf`}
+                            decoding="async"
+                            className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                          />
+                        )}
                         <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
-                          EXP #{frameNumber}
+                          {photo.mediaType === "video"
+                            ? `VİDEO #${frameNumber}`
+                            : `EXP #${frameNumber}`}
                         </span>
                       </div>
 
@@ -981,11 +1007,22 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             )}
 
             <div className="max-w-2xl rounded-[8px] bg-[#F6F4EF] p-3 pb-6 text-zinc-900 shadow-[0_30px_100px_rgba(0,0,0,0.9)]">
-              <img
-                src={activePhoto.url}
-                alt={`${activePhoto.guestName} tarafından çekilen fotoğraf`}
-                className="max-h-[68dvh] max-w-full rounded-[2px] object-contain"
-              />
+              {activePhoto.mediaType === "video" ? (
+                <video
+                  src={activePhoto.url}
+                  autoPlay
+                  loop
+                  playsInline
+                  controls
+                  className="max-h-[68dvh] max-w-full rounded-[2px] object-contain"
+                />
+              ) : (
+                <img
+                  src={activePhoto.url}
+                  alt={`${activePhoto.guestName} tarafından çekilen fotoğraf`}
+                  className="max-h-[68dvh] max-w-full rounded-[2px] object-contain"
+                />
+              )}
               <div className="mt-3.5 flex items-center justify-between px-1">
                 <span className="font-serif text-lg italic text-zinc-900">
                   {activePhoto.guestName}&apos;in objektifinden
