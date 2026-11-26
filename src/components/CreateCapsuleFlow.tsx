@@ -479,7 +479,7 @@ export function CreateCapsuleFlow() {
                     value={customRevealLocal}
                     onChange={(e) => setCustomRevealLocal(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
+                    className="box-border block w-full min-w-0 max-w-full appearance-none rounded-xl border border-white/[0.12] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
                   />
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] text-zinc-500">Hızlı seç:</span>
