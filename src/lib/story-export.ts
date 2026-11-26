@@ -34,19 +34,46 @@ function drawCoverImage(
     sy = (img.height - sh) / 2;
   }
 
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
 /**
- * Renders a 1080×1920 (9:16) Instagram Story / WhatsApp Status recap card
- * featuring up to 4 Polaroid prints from the developed capsule roll.
+ * Draws subtle 35mm film sprocket holes along the left and right edges.
+ */
+function drawFilmSprockets(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number
+) {
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.055)";
+  const holeW = 22;
+  const holeH = 34;
+  const gap = 74;
+  for (let y = 52; y < H - 40; y += gap) {
+    ctx.beginPath();
+    ctx.roundRect(18, y, holeW, holeH, 6);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(W - 18 - holeW, y, holeW, holeH, 6);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Renders a crisp, editorial 1080×1920 (9:16) Instagram Story recap card
+ * using the exact 1–4 photos chosen by the user.
  */
 export async function generateStoryRecapBlob(params: {
   capsule: CapsuleRecord;
   photos: RevealedPhoto[];
+  totalPhotos: number;
   participantCount: number;
 }): Promise<Blob> {
-  const { capsule, photos, participantCount } = params;
+  const { capsule, photos, totalPhotos, participantCount } = params;
   const W = 1080;
   const H = 1920;
 
@@ -58,77 +85,92 @@ export async function generateStoryRecapBlob(params: {
     throw new Error("Story kartı oluşturulamadı.");
   }
 
-  // 1. Deep monochrome editorial background + soft bokeh glow
-  ctx.fillStyle = "#060607";
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  // 1. Rich obsidian editorial gradient + layered soft silver bokeh
+  const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+  baseGrad.addColorStop(0, "#0A0B0E");
+  baseGrad.addColorStop(0.5, "#050506");
+  baseGrad.addColorStop(1, "#0C0D12");
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
 
-  const glowTop = ctx.createRadialGradient(220, 320, 40, 220, 320, 620);
-  glowTop.addColorStop(0, "rgba(255, 255, 255, 0.11)");
-  glowTop.addColorStop(0.5, "rgba(180, 195, 220, 0.04)");
-  glowTop.addColorStop(1, "rgba(6, 6, 7, 0)");
-  ctx.fillStyle = glowTop;
-  ctx.fillRect(0, 0, W, H);
+  const bokehSpots = [
+    { x: 200, y: 260, r: 420, a: 0.1 },
+    { x: 880, y: 520, r: 360, a: 0.075 },
+    { x: 240, y: 1460, r: 460, a: 0.08 },
+    { x: 860, y: 1620, r: 420, a: 0.09 },
+  ];
+  for (const spot of bokehSpots) {
+    const g = ctx.createRadialGradient(
+      spot.x,
+      spot.y,
+      20,
+      spot.x,
+      spot.y,
+      spot.r
+    );
+    g.addColorStop(0, `rgba(235, 240, 255, ${spot.a})`);
+    g.addColorStop(0.5, `rgba(180, 195, 225, ${spot.a * 0.35})`);
+    g.addColorStop(1, "rgba(6, 6, 7, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
 
-  const glowBottom = ctx.createRadialGradient(860, 1520, 40, 860, 1520, 640);
-  glowBottom.addColorStop(0, "rgba(255, 255, 255, 0.09)");
-  glowBottom.addColorStop(1, "rgba(6, 6, 7, 0)");
-  ctx.fillStyle = glowBottom;
-  ctx.fillRect(0, 0, W, H);
+  // Subtle 35mm film strip sprocket holes along edges
+  drawFilmSprockets(ctx, W, H);
 
-  // Subtle top pill badge
+  // Subtle hairline editorial frame
   ctx.save();
-  const pillW = 340;
-  const pillH = 52;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(62, 56, W - 124, H - 112, 36);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Top header block
+  ctx.save();
+  const pillW = 310;
+  const pillH = 48;
   const pillX = (W - pillW) / 2;
-  const pillY = 128;
+  const pillY = 114;
   ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
   ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(pillX, pillY, pillW, pillH, 26);
+  ctx.roundRect(pillX, pillY, pillW, pillH, 24);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = "#E4E4E7";
-  ctx.font = '600 20px "SF Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#F4F4F5";
+  ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("35MM FİLM YIKANDI", W / 2, pillY + pillH / 2 + 1);
-  ctx.restore();
 
-  // Capsule Title
-  ctx.save();
   ctx.fillStyle = "#FFFFFF";
   ctx.font =
-    '700 68px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-  ctx.textAlign = "center";
+    '700 72px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
   ctx.textBaseline = "top";
   const displayTitle =
-    capsule.title.length > 22
-      ? `${capsule.title.slice(0, 21)}…`
+    capsule.title.length > 20
+      ? `${capsule.title.slice(0, 19)}…`
       : capsule.title;
-  ctx.fillText(displayTitle, W / 2, 210);
+  ctx.fillText(displayTitle, W / 2, 192);
 
   ctx.fillStyle = "#A1A1AA";
   ctx.font = '400 26px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText(
-    `${formatTurkishDateTime(capsule.reveal_at)} · ${capsule.created_by}`,
+    `${formatTurkishDateTime(capsule.reveal_at)}  ·  ${capsule.created_by}`,
     W / 2,
-    298
+    284
   );
   ctx.restore();
 
-  // 2. Pick up to 4 evenly distributed photos and load them
-  const selected: RevealedPhoto[] = [];
-  if (photos.length <= 4) {
-    selected.push(...photos);
-  } else {
-    const step = (photos.length - 1) / 3;
-    for (let i = 0; i < 4; i++) {
-      selected.push(photos[Math.round(i * step)]);
-    }
-  }
-
+  // 3. Load user-selected photos (up to 4)
+  const selected = photos.slice(0, 4);
   const loadedImages = await Promise.all(
     selected.map(async (photo) => {
       try {
@@ -152,21 +194,27 @@ export async function generateStoryRecapBlob(params: {
       item !== null
   );
 
-  // 3. Draw Polaroid prints in an editorial staggered layout
+  // 4. Clean, non-overlapping high-res Polaroid layouts for 1, 2, 3, or 4 photos
   const slots =
     validItems.length === 1
-      ? [{ cx: W / 2, cy: 960, w: 720, h: 840, rot: -0.03 }]
+      ? [{ cx: W / 2, cy: 980, w: 780, h: 940, rot: -0.022 }]
       : validItems.length === 2
         ? [
-            { cx: W / 2 - 70, cy: 710, w: 600, h: 660, rot: -0.05 },
-            { cx: W / 2 + 70, cy: 1210, w: 600, h: 660, rot: 0.045 },
+            { cx: W / 2 - 44, cy: 690, w: 620, h: 555, rot: -0.032 },
+            { cx: W / 2 + 44, cy: 1270, w: 620, h: 555, rot: 0.028 },
           ]
-        : [
-            { cx: 310, cy: 710, w: 455, h: 525, rot: -0.055 },
-            { cx: 770, cy: 745, w: 455, h: 525, rot: 0.048 },
-            { cx: 325, cy: 1250, w: 455, h: 525, rot: 0.04 },
-            { cx: 765, cy: 1280, w: 455, h: 525, rot: -0.048 },
-          ];
+        : validItems.length === 3
+          ? [
+              { cx: 325, cy: 685, w: 425, h: 505, rot: -0.035 },
+              { cx: 755, cy: 715, w: 425, h: 505, rot: 0.03 },
+              { cx: W / 2, cy: 1275, w: 500, h: 530, rot: -0.015 },
+            ]
+          : [
+              { cx: 318, cy: 685, w: 428, h: 520, rot: -0.032 },
+              { cx: 762, cy: 710, w: 428, h: 520, rot: 0.028 },
+              { cx: 322, cy: 1275, w: 428, h: 520, rot: 0.024 },
+              { cx: 758, cy: 1295, w: 428, h: 520, rot: -0.03 },
+            ];
 
   validItems.forEach((item, idx) => {
     const slot = slots[idx];
@@ -176,79 +224,90 @@ export async function generateStoryRecapBlob(params: {
     ctx.translate(slot.cx, slot.cy);
     ctx.rotate(slot.rot);
 
-    // Drop shadow
-    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-    ctx.shadowBlur = 48;
-    ctx.shadowOffsetY = 22;
+    // Crisp elevated paper shadow
+    ctx.shadowColor = "rgba(0, 0, 0, 0.68)";
+    ctx.shadowBlur = 44;
+    ctx.shadowOffsetY = 20;
 
-    // Polaroid paper card
     const x = -slot.w / 2;
     const y = -slot.h / 2;
-    ctx.fillStyle = "#F6F4EF";
+    ctx.fillStyle = "#F7F5F0";
     ctx.beginPath();
     ctx.roundRect(x, y, slot.w, slot.h, 10);
     ctx.fill();
 
-    // Reset shadow for inner photo & text
+    // Crisp hairline border on paper
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.08)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-    const pad = Math.round(slot.w * 0.055);
+    const pad = Math.round(slot.w * 0.052);
     const photoW = slot.w - pad * 2;
-    const photoH = Math.round(slot.h * 0.72);
-    drawCoverImage(ctx, item.img, x + pad, y + pad, photoW, photoH);
+    const photoH = Math.round(slot.h * 0.74);
 
-    // Caption text
+    // Clip image cleanly inside crisp rectangle
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x + pad, y + pad, photoW, photoH, 4);
+    ctx.clip();
+    drawCoverImage(ctx, item.img, x + pad, y + pad, photoW, photoH);
+    ctx.restore();
+
+    // Caption area
+    const captionCenterY = y + pad + photoH + (slot.h - photoH - pad) * 0.44;
     ctx.fillStyle = "#18181B";
-    ctx.font = `italic 600 ${Math.round(slot.w * 0.068)}px Georgia, serif`;
+    ctx.font = `italic 600 ${Math.round(slot.w * 0.064)}px Georgia, serif`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(
-      item.photo.guestName,
-      x + pad + 4,
-      y + pad + photoH + (slot.h - photoH - pad) * 0.5
-    );
+    ctx.fillText(item.photo.guestName, x + pad + 2, captionCenterY);
 
     ctx.fillStyle = "#71717A";
-    ctx.font = `600 ${Math.round(slot.w * 0.042)}px "SF Mono", ui-monospace, monospace`;
+    ctx.font = `600 ${Math.round(slot.w * 0.036)}px "SF Mono", ui-monospace, monospace`;
+    ctx.textAlign = "left";
+    ctx.fillText(
+      item.photo.filmLabel || "35MM FİLM",
+      x + pad + 2,
+      captionCenterY + Math.round(slot.w * 0.062)
+    );
+
+    ctx.fillStyle = "#52525B";
+    ctx.font = `600 ${Math.round(slot.w * 0.04)}px "SF Mono", ui-monospace, monospace`;
     ctx.textAlign = "right";
     ctx.fillText(
       `#${String(idx + 1).padStart(2, "0")}`,
-      x + slot.w - pad - 4,
-      y + pad + photoH + (slot.h - photoH - pad) * 0.5
+      x + slot.w - pad - 2,
+      captionCenterY
     );
-
-    // Top translucent tape strip
-    ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
-    ctx.fillRect(-56, y - 18, 112, 34);
 
     ctx.restore();
   });
 
-  // 4. Footer stats & Kapsül watermark
+  // 5. Footer stats & Kapsül signature
   ctx.save();
   ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
   ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(170, 1645, W - 340, 92, 46);
+  ctx.roundRect(180, 1650, W - 360, 86, 43);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#FAFAFA";
-  ctx.font = '600 28px "SF Mono", ui-monospace, monospace';
+  ctx.font = '600 26px "SF Mono", ui-monospace, monospace';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(
-    `${photos.length} POZ  ·  ${participantCount} KATILIMCI`,
+    `${totalPhotos} POZ  ·  ${participantCount} KATILIMCI`,
     W / 2,
-    1691
+    1693
   );
 
   ctx.fillStyle = "#71717A";
-  ctx.font = '600 24px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText("KAPSÜL · 35MM DİJİTAL", W / 2, 1805);
+  ctx.font = '600 22px "SF Mono", ui-monospace, monospace';
+  ctx.fillText("KAPSÜL · 35MM DİJİTAL", W / 2, 1796);
   ctx.restore();
 
   return new Promise((resolve, reject) => {
@@ -258,7 +317,7 @@ export async function generateStoryRecapBlob(params: {
         else reject(new Error("Story görseli oluşturulamadı."));
       },
       "image/jpeg",
-      0.9
+      0.96
     );
   });
 }

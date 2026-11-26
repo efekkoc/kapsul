@@ -172,6 +172,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   );
   const [isExportingStory, setIsExportingStory] = useState(false);
   const [isSavingAllToPhotos, setIsSavingAllToPhotos] = useState(false);
+  const [showStoryPicker, setShowStoryPicker] = useState(false);
+  const [selectedStoryIds, setSelectedStoryIds] = useState<string[]>([]);
 
   const loadGallery = useCallback(async (retryCount = 0) => {
     setLoading(true);
@@ -425,23 +427,53 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     }
   }
 
-  async function handleExportStoryCard() {
-    if (isExportingStory || photos.length === 0) return;
+  function openStoryPicker() {
     const imagePhotos = photos.filter((p) => p.mediaType !== "video");
     if (imagePhotos.length === 0) {
       showToast("Story kartı için en az bir fotoğraf gerekli.", "info");
       return;
     }
+    setSelectedStoryIds(imagePhotos.slice(0, 4).map((p) => p.id));
+    setShowStoryPicker(true);
+  }
+
+  function toggleStoryPhoto(photoId: string) {
+    setSelectedStoryIds((prev) => {
+      if (prev.includes(photoId)) {
+        return prev.filter((id) => id !== photoId);
+      }
+      if (prev.length >= 4) {
+        showToast("En fazla 4 fotoğraf seçebilirsin.", "info", 1800);
+        return prev;
+      }
+      return [...prev, photoId];
+    });
+  }
+
+  async function handleExportStoryCard() {
+    if (isExportingStory) return;
+    const chosen = selectedStoryIds
+      .map((id) => photos.find((p) => p.id === id))
+      .filter((p): p is RevealedPhoto => Boolean(p && p.mediaType !== "video"));
+
+    if (chosen.length === 0) {
+      showToast("En az 1 fotoğraf seç.", "error");
+      return;
+    }
+
     setIsExportingStory(true);
     try {
       const blob = await generateStoryRecapBlob({
         capsule,
-        photos: imagePhotos,
+        photos: chosen,
+        totalPhotos: photos.length,
         participantCount: gallery?.participantCount ?? 1,
       });
 
       const fileName = `${sanitizeFilename(capsule.title)}-story.jpg`;
       const file = new File([blob], fileName, { type: "image/jpeg" });
+
+      setShowStoryPicker(false);
 
       if (
         typeof navigator !== "undefined" &&
@@ -585,7 +617,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <>
                   <button
                     type="button"
-                    onClick={handleExportStoryCard}
+                    onClick={openStoryPicker}
                     disabled={isExportingStory}
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35 hover:bg-white/[0.14] disabled:opacity-60"
                   >
@@ -915,14 +947,12 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <>
                   <button
                     type="button"
-                    onClick={handleExportStoryCard}
+                    onClick={openStoryPicker}
                     disabled={isExportingStory}
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
                   >
                     <Instagram className="h-4 w-4 text-zinc-200" />
-                    {isExportingStory
-                      ? "Hazırlanıyor..."
-                      : "Story Kartı İndir (9:16)"}
+                    Story Kartı Oluştur (9:16)
                   </button>
                   <button
                     type="button"
@@ -939,6 +969,95 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           </section>
         </main>
       </div>
+
+      {/* Story Photo Picker Modal (User chooses 1–4 photos) */}
+      {showStoryPicker && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !isExportingStory && setShowStoryPicker(false)}
+          className="fixed inset-0 z-[65] flex items-end justify-center bg-black/82 p-4 backdrop-blur-xl sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Story Kartı İçin Seç
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  En fazla 4 fotoğraf seç ({selectedStoryIds.length}/4 seçili)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStoryPicker(false)}
+                aria-label="Kapat"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid flex-1 grid-cols-3 gap-2 overflow-y-auto pr-0.5">
+              {photos
+                .filter((p) => p.mediaType !== "video")
+                .map((photo) => {
+                  const selIdx = selectedStoryIds.indexOf(photo.id);
+                  const isSelected = selIdx !== -1;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => toggleStoryPhoto(photo.id)}
+                      className={`relative aspect-square overflow-hidden rounded-xl border-2 transition ${
+                        isSelected
+                          ? "border-white ring-2 ring-white/30"
+                          : "border-white/10 opacity-65 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={photo.url}
+                        alt={photo.guestName}
+                        className="h-full w-full object-cover"
+                      />
+                      <span
+                        className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                          isSelected
+                            ? "bg-white text-zinc-950 shadow"
+                            : "border border-white/40 bg-black/50 text-transparent"
+                        }`}
+                      >
+                        {isSelected ? selIdx + 1 : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportStoryCard}
+              disabled={isExportingStory || selectedStoryIds.length === 0}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-50"
+            >
+              {isExportingStory ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
+                  Story Hazırlanıyor...
+                </>
+              ) : (
+                <>
+                  <Instagram className="h-4 w-4" />
+                  Story Kartını Oluştur ({selectedStoryIds.length} Fotoğraf)
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Full-Screen Polaroid Lightbox */}
       {activePhoto && activeIndex !== null && (
