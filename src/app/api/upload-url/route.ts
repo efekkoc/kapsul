@@ -14,6 +14,7 @@ export const runtime = "nodejs";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/webp", "image/jpeg"]);
+const ALLOWED_FILMS = new Set(["kodak_gold", "ilford_bw", "cinestill_800t"]);
 
 export async function POST(request: Request) {
   try {
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
     const guestId = typeof body.guestId === "string" ? body.guestId.trim() : "";
     const contentType =
       typeof body.contentType === "string" ? body.contentType.trim() : "";
+    const rawFilmStock =
+      typeof body.filmStock === "string" ? body.filmStock.trim() : "kodak_gold";
+    const filmStock = ALLOWED_FILMS.has(rawFilmStock)
+      ? rawFilmStock
+      : "kodak_gold";
     const fileSize = Number(body.fileSize);
 
     if (!slug || guestId.length < 8 || guestId.length > 100) {
@@ -120,7 +126,7 @@ export async function POST(request: Request) {
 
     const photoId = randomUUID();
     const ext = contentType === "image/webp" ? "webp" : "jpg";
-    const r2Key = `capsules/${capsule.id}/${photoId}.${ext}`;
+    const r2Key = `capsules/${capsule.id}/${photoId}__${filmStock}.${ext}`;
 
     const uploadUrl = isR2Configured()
       ? await createPresignedUploadUrl({

@@ -7,10 +7,14 @@ import {
   BellRing,
   Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Film,
   MessageCircle,
+  Minus,
+  Plus,
   Sparkles,
   User,
   CalendarClock,
@@ -65,16 +69,50 @@ export function CreateCapsuleFlow() {
     return `${base}/c/${createdCapsule.slug}`;
   }, [createdCapsule]);
 
+  const parsedCustomDate = useMemo(() => {
+    const d = new Date(customRevealLocal);
+    return Number.isNaN(d.getTime())
+      ? new Date(Date.now() + 5 * 60 * 1000)
+      : d;
+  }, [customRevealLocal]);
+
+  function adjustCustomDate(updater: (d: Date) => void) {
+    const next = new Date(parsedCustomDate.getTime());
+    updater(next);
+    setCustomRevealLocal(toDateTimeLocalValue(next));
+  }
+
+  function formatCustomDayLabel(date: Date): string {
+    const now = new Date();
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    ).getTime();
+    const startOfTarget = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate()
+    ).getTime();
+    const diffDays = Math.round((startOfTarget - startOfToday) / 86400000);
+    const shortDate = new Intl.DateTimeFormat("tr-TR", {
+      day: "numeric",
+      month: "short",
+    }).format(date);
+
+    if (diffDays === 0) return `Bugün · ${shortDate}`;
+    if (diffDays === 1) return `Yarın · ${shortDate}`;
+    return shortDate;
+  }
+
   const previewRevealLabel = useMemo(() => {
     if (revealPreset === "custom") {
-      const parsed = new Date(customRevealLocal);
-      if (Number.isNaN(parsed.getTime())) return "Tarih seçin";
-      return formatTurkishDateTime(parsed.toISOString());
+      return formatTurkishDateTime(parsedCustomDate.toISOString());
     }
     return formatTurkishDateTime(
       computePresetRevealDate(revealPreset).toISOString()
     );
-  }, [revealPreset, customRevealLocal]);
+  }, [revealPreset, parsedCustomDate]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -473,16 +511,108 @@ export function CreateCapsuleFlow() {
               </div>
 
               {revealPreset === "custom" && (
-                <div className="mt-2.5 space-y-2">
-                  <input
-                    type="datetime-local"
-                    value={customRevealLocal}
-                    onChange={(e) => setCustomRevealLocal(e.target.value)}
-                    required
-                    className="box-border block w-full min-w-0 max-w-full appearance-none rounded-xl border border-white/[0.12] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
-                  />
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-zinc-500">Hızlı seç:</span>
+                <div className="mt-3 space-y-2.5 rounded-2xl border border-white/[0.1] bg-black/45 p-3">
+                  {/* Day stepper */}
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        adjustCustomDate((d) => d.setDate(d.getDate() - 1))
+                      }
+                      aria-label="Önceki gün"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="font-mono text-xs font-medium text-white">
+                      {formatCustomDayLabel(parsedCustomDate)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        adjustCustomDate((d) => d.setDate(d.getDate() + 1))
+                      }
+                      aria-label="Sonraki gün"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* Hour & Minute steppers */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          adjustCustomDate((d) => d.setHours(d.getHours() - 1))
+                        }
+                        aria-label="Saati azalt"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="text-center">
+                        <div className="font-mono text-sm font-semibold text-white">
+                          {String(parsedCustomDate.getHours()).padStart(2, "0")}
+                        </div>
+                        <div className="text-[9px] uppercase tracking-widest text-zinc-500">
+                          Saat
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          adjustCustomDate((d) => d.setHours(d.getHours() + 1))
+                        }
+                        aria-label="Saati artır"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          adjustCustomDate((d) =>
+                            d.setMinutes(d.getMinutes() - 5)
+                          )
+                        }
+                        aria-label="Dakikayı azalt"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="text-center">
+                        <div className="font-mono text-sm font-semibold text-white">
+                          {String(parsedCustomDate.getMinutes()).padStart(
+                            2,
+                            "0"
+                          )}
+                        </div>
+                        <div className="text-[9px] uppercase tracking-widest text-zinc-500">
+                          Dakika
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          adjustCustomDate((d) =>
+                            d.setMinutes(d.getMinutes() + 5)
+                          )
+                        }
+                        aria-label="Dakikayı artır"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:bg-white/[0.14]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick offset pills */}
+                  <div className="flex items-center justify-between gap-1.5 pt-0.5">
                     {[
                       { label: "+2 dk", mins: 2 },
                       { label: "+5 dk", mins: 5 },
@@ -495,14 +625,13 @@ export function CreateCapsuleFlow() {
                         onClick={() =>
                           setCustomRevealLocal(
                             toDateTimeLocalValue(
-                              // Add 59s before truncating seconds so "+2 dk" is always at least 2 full minutes
                               new Date(
                                 Date.now() + (quick.mins * 60 + 59) * 1000
                               )
                             )
                           )
                         }
-                        className="rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.12]"
+                        className="flex-1 rounded-lg border border-white/10 bg-white/[0.06] py-1.5 font-mono text-[11px] text-zinc-200 transition active:scale-95 hover:border-white/25 hover:bg-white/[0.14]"
                       >
                         {quick.label}
                       </button>

@@ -31,6 +31,7 @@ export interface RevealedPhoto {
   guestId: string;
   guestName: string;
   url: string;
+  filmLabel?: string;
   createdAt: string;
 }
 

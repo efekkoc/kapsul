@@ -751,7 +751,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                             {photo.guestName}&apos;in objektifinden
                           </div>
                           <div className="mt-0.5 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                            35MM KODAK · {capsule.title}
+                            {photo.filmLabel || "35MM FİLM"} · {capsule.title}
                           </div>
                         </div>
 

@@ -13,6 +13,13 @@ import type { CapsuleRecord, PhotoRecord, RevealedPhoto } from "@/lib/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function extractFilmLabelFromKey(r2Key: string): string {
+  if (r2Key.includes("__ilford_bw.")) return "ILFORD HP5 B&W";
+  if (r2Key.includes("__cinestill_800t.")) return "CINESTILL 800T";
+  if (r2Key.includes("__kodak_gold.")) return "KODAK GOLD 200";
+  return "35MM FİLM";
+}
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ slug: string }> }
@@ -128,6 +135,7 @@ export async function GET(
           guestId: photo.guest_id,
           guestName: photo.guest_name,
           url,
+          filmLabel: extractFilmLabelFromKey(photo.r2_key),
           createdAt: photo.created_at,
         };
       })
