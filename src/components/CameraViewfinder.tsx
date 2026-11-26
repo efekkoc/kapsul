@@ -95,7 +95,10 @@ export function CameraViewfinder({
   const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
   const [zoom, setZoom] = useState<number>(1);
   const [hwZoomActive, setHwZoomActive] = useState<boolean>(false);
-  const [isScrubbingZoom, setIsScrubbingZoom] = useState<boolean>(false);
+  const [showZoomWheel, setShowZoomWheel] = useState<boolean>(false);
+  const zoomWheelCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
@@ -288,18 +291,35 @@ export function CameraViewfinder({
     pinchStartDistRef.current = null;
   }
 
+  function scheduleZoomWheelClose() {
+    if (zoomWheelCloseTimerRef.current) {
+      clearTimeout(zoomWheelCloseTimerRef.current);
+    }
+    zoomWheelCloseTimerRef.current = setTimeout(() => {
+      setShowZoomWheel(false);
+    }, 2600);
+  }
+
+  function handleOpenZoomWheel() {
+    setShowZoomWheel(true);
+    scheduleZoomWheelClose();
+  }
+
   function handleZoomDialPointerDown(e: React.PointerEvent) {
     e.currentTarget.setPointerCapture(e.pointerId);
     dialDragStartXRef.current = e.clientX;
     dialDragStartZoomRef.current = zoom;
-    setIsScrubbingZoom(true);
+    setShowZoomWheel(true);
+    if (zoomWheelCloseTimerRef.current) {
+      clearTimeout(zoomWheelCloseTimerRef.current);
+    }
   }
 
   function handleZoomDialPointerMove(e: React.PointerEvent) {
     if (dialDragStartXRef.current === null) return;
-    const deltaX = e.clientX - dialDragStartXRef.current;
-    // Smooth iPhone-like horizontal scrub: ~75px drag = +1.0x zoom
-    const next = clampZoom(dialDragStartZoomRef.current + deltaX / 75);
+    // Like Apple Camera wheel: dragging left increases zoom (wheel turns left), dragging right decreases zoom
+    const deltaX = dialDragStartXRef.current - e.clientX;
+    const next = clampZoom(dialDragStartZoomRef.current + deltaX / 68);
     setZoom(next);
   }
 
@@ -308,7 +328,32 @@ export function CameraViewfinder({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     dialDragStartXRef.current = null;
-    setIsScrubbingZoom(false);
+    scheduleZoomWheelClose();
+  }
+
+  async function handleDownloadReminder() {
+    if (pendingUploads > 0) {
+      showToast("Son poz kaydediliyor, 1 saniye bekle...", "info", 1800);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/capsules/${encodeURIComponent(capsule.slug)}/reminder`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) throw new Error("Hatırlatıcı indirilemedi.");
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `kapsul-${capsule.slug}.ics`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+    } catch {
+      showToast("Hatırlatıcı oluşturulamadı.", "error");
+    }
   }
 
   async function handleShareLink() {
@@ -610,6 +655,7 @@ export function CameraViewfinder({
       {/* Full-screen live camera preview with pinch-to-zoom */}
       <div
         className="relative flex-1 overflow-hidden bg-black"
+        style={{ touchAction: "none" }}
         onTouchStart={handlePinchStart}
         onTouchMove={handlePinchMove}
         onTouchEnd={handlePinchEnd}
@@ -674,69 +720,105 @@ export function CameraViewfinder({
           </div>
         )}
 
-        {/* iPhone-style Draggable Zoom Dial + Quick Presets */}
+        {/* Apple Camera-style Expandable Arc Zoom Wheel */}
         {!isOutOfShots && cameraReady && !pendingShot && (
-          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
-            {/* Analog ruler tick indicator while dragging */}
-            {isScrubbingZoom && (
-              <div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/75 px-4 py-1.5 backdrop-blur-xl">
-                <div className="flex items-end gap-1">
-                  {Array.from({ length: 13 }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`w-px rounded-full ${
-                        idx === 6
-                          ? "h-3.5 bg-white"
-                          : idx % 3 === 0
-                            ? "h-2.5 bg-white/50"
-                            : "h-1.5 bg-white/25"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="min-w-[36px] text-right font-mono text-xs font-semibold text-white">
-                  {zoom.toFixed(1)}x
-                </span>
-              </div>
-            )}
+          <div className="absolute inset-x-0 bottom-3 z-20 flex flex-col items-center">
+            {showZoomWheel ? (
+              <div
+                onPointerDown={handleZoomDialPointerDown}
+                onPointerMove={handleZoomDialPointerMove}
+                onPointerUp={handleZoomDialPointerUp}
+                onPointerCancel={handleZoomDialPointerUp}
+                style={{ touchAction: "none" }}
+                className="relative flex h-[96px] w-[290px] cursor-ew-resize flex-col items-center justify-end overflow-hidden rounded-t-[150px] border border-b-0 border-white/15 bg-black/65 pb-2.5 backdrop-blur-2xl"
+              >
+                {/* Fixed top center indicator needle */}
+                <div className="pointer-events-none absolute top-2 left-1/2 h-3.5 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
 
-            <div
-              onPointerDown={handleZoomDialPointerDown}
-              onPointerMove={handleZoomDialPointerMove}
-              onPointerUp={handleZoomDialPointerUp}
-              onPointerCancel={handleZoomDialPointerUp}
-              style={{ touchAction: "none" }}
-              className="flex cursor-ew-resize items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur-xl"
-              title="Yakınlaştırmak için sağa/sola kaydır"
-            >
-              {ZOOM_PRESETS.map((step) => {
-                const isSelected =
-                  !isScrubbingZoom && Math.abs(zoom - step) < 0.25;
-                return (
+                {/* Sliding fine tick ruler */}
+                <div
+                  className="pointer-events-none mb-2 flex items-end gap-[7px] transition-transform duration-75"
+                  style={{
+                    transform: `translateX(${(2.5 - zoom) * 54}px)`,
+                  }}
+                >
+                  {Array.from({ length: 31 }).map((_, idx) => {
+                    const isMajor = idx % 10 === 0;
+                    const isMid = idx % 5 === 0 && !isMajor;
+                    return (
+                      <span
+                        key={idx}
+                        className={`w-px rounded-full ${
+                          isMajor
+                            ? "h-4 bg-white/90"
+                            : isMid
+                              ? "h-3 bg-white/55"
+                              : "h-2 bg-white/25"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Live Zoom + 35mm Focal Length Readout */}
+                <div className="pointer-events-none flex items-baseline gap-2">
+                  <span className="font-mono text-sm font-bold text-white">
+                    {zoom.toFixed(1)}x
+                  </span>
+                  <span className="font-mono text-[10px] tracking-widest text-zinc-400">
+                    {Math.round(zoom * 24)}MM
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div
+                onPointerDown={handleZoomDialPointerDown}
+                onPointerMove={handleZoomDialPointerMove}
+                onPointerUp={handleZoomDialPointerUp}
+                style={{ touchAction: "none" }}
+                className="flex items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur-xl"
+              >
+                {ZOOM_PRESETS.map((step) => {
+                  const isSelected = Math.abs(zoom - step) < 0.25;
+                  return (
+                    <button
+                      key={step}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isSelected) {
+                          handleOpenZoomWheel();
+                        } else {
+                          setZoom(step);
+                          handleOpenZoomWheel();
+                        }
+                      }}
+                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                        isSelected
+                          ? "bg-white text-zinc-950"
+                          : "text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      {isSelected
+                        ? `${zoom.toFixed(1).replace(/\.0$/, "")}x`
+                        : `${step}x`}
+                    </button>
+                  );
+                })}
+                {ZOOM_PRESETS.every((s) => Math.abs(zoom - s) >= 0.25) && (
                   <button
-                    key={step}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setZoom(step);
+                      handleOpenZoomWheel();
                     }}
-                    className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
-                      isSelected
-                        ? "bg-white text-zinc-950"
-                        : "text-zinc-300 hover:text-white"
-                    }`}
+                    className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-950"
                   >
-                    {isSelected ? `${zoom.toFixed(1).replace(/\.0$/, "")}x` : `${step}x`}
-                  </button>
-                );
-              })}
-              {!isScrubbingZoom &&
-                ZOOM_PRESETS.every((s) => Math.abs(zoom - s) >= 0.25) && (
-                  <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-950">
                     {zoom.toFixed(1)}x
-                  </span>
+                  </button>
                 )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -891,13 +973,17 @@ export function CameraViewfinder({
               </div>
             </div>
 
-            <a
-              href={`/api/capsules/${encodeURIComponent(capsule.slug)}/reminder`}
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-95 hover:bg-zinc-200"
+            <button
+              type="button"
+              onClick={handleDownloadReminder}
+              disabled={pendingUploads > 0}
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-95 hover:bg-zinc-200 disabled:opacity-60"
             >
               <BellRing className="h-4 w-4" />
-              Yıkanma Saatini Hatırlat
-            </a>
+              {pendingUploads > 0
+                ? "Son Poz Kaydediliyor..."
+                : "Yıkanma Saatini Hatırlat"}
+            </button>
             <p className="mt-2 text-[11px] text-zinc-500">
               Takvimine alarm ekler; film yıkanınca bildirim gelir
             </p>
@@ -917,8 +1003,9 @@ export function CameraViewfinder({
                 {capsule.title}
               </h1>
               <div className="mt-1 flex items-center gap-1.5">
-                <a
-                  href={`/api/capsules/${encodeURIComponent(capsule.slug)}/reminder`}
+                <button
+                  type="button"
+                  onClick={handleDownloadReminder}
                   title="Yıkanma saatini takvime hatırlatıcı olarak ekle"
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-2.5 py-1 backdrop-blur-xl transition active:scale-95 hover:border-white/35"
                 >
@@ -927,7 +1014,7 @@ export function CameraViewfinder({
                     Yıkanmaya: {formatCountdownTurkish(remainingMs)}
                   </span>
                   <BellRing className="h-3 w-3 text-zinc-400" />
-                </a>
+                </button>
 
                 {pendingUploads > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-xl">
