@@ -1,0 +1,205 @@
+import fs from "fs/promises";
+import path from "path";
+import { randomUUID } from "crypto";
+import type { CapsuleRecord, PhotoRecord } from "./types";
+import { generateSlug } from "./slug";
+
+interface LocalDbSchema {
+  capsules: CapsuleRecord[];
+  photos: PhotoRecord[];
+}
+
+const DATA_ROOT = path.join(process.cwd(), ".kapsul-local-data");
+const DB_FILE = path.join(DATA_ROOT, "db.json");
+const UPLOADS_ROOT = path.join(DATA_ROOT, "uploads");
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
+
+export function isR2Configured(): boolean {
+  return Boolean(
+    process.env.R2_ACCOUNT_ID?.trim() &&
+      process.env.R2_ACCESS_KEY_ID?.trim() &&
+      process.env.R2_SECRET_ACCESS_KEY?.trim() &&
+      process.env.R2_BUCKET_NAME?.trim()
+  );
+}
+
+async function ensureDirs(): Promise<void> {
+  await fs.mkdir(UPLOADS_ROOT, { recursive: true });
+}
+
+async function readDb(): Promise<LocalDbSchema> {
+  await ensureDirs();
+  try {
+    const raw = await fs.readFile(DB_FILE, "utf8");
+    const parsed = JSON.parse(raw) as LocalDbSchema;
+    return {
+      capsules: Array.isArray(parsed.capsules) ? parsed.capsules : [],
+      photos: Array.isArray(parsed.photos) ? parsed.photos : [],
+    };
+  } catch {
+    return { capsules: [], photos: [] };
+  }
+}
+
+async function writeDb(db: LocalDbSchema): Promise<void> {
+  await ensureDirs();
+  const tmpFile = `${DB_FILE}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(db, null, 2), "utf8");
+  await fs.rename(tmpFile, DB_FILE);
+}
+
+function resolveSafeUploadPath(r2Key: string): string {
+  const normalized = r2Key.replace(/^\/+/, "");
+  if (normalized.includes("..") || !normalized.startsWith("capsules/")) {
+    throw new Error("Geçersiz dosya yolu.");
+  }
+  const fullPath = path.resolve(UPLOADS_ROOT, normalized);
+  if (!fullPath.startsWith(path.resolve(UPLOADS_ROOT))) {
+    throw new Error("Geçersiz dosya yolu.");
+  }
+  return fullPath;
+}
+
+export async function localCreateCapsule(input: {
+  title: string;
+  createdBy: string;
+  maxShots: number;
+  revealAtIso: string;
+}): Promise<CapsuleRecord> {
+  const db = await readDb();
+  let slug = generateSlug(7);
+  while (db.capsules.some((c) => c.slug === slug)) {
+    slug = generateSlug(7);
+  }
+
+  const record: CapsuleRecord = {
+    id: randomUUID(),
+    slug,
+    title: input.title,
+    max_shots: input.maxShots,
+    reveal_at: input.revealAtIso,
+    created_by: input.createdBy,
+    created_at: new Date().toISOString(),
+  };
+
+  db.capsules.push(record);
+  await writeDb(db);
+  return record;
+}
+
+export async function localGetCapsuleBySlug(
+  slug: string
+): Promise<CapsuleRecord | null> {
+  const db = await readDb();
+  return db.capsules.find((c) => c.slug === slug) ?? null;
+}
+
+export async function localGetCapsuleById(
+  id: string
+): Promise<CapsuleRecord | null> {
+  const db = await readDb();
+  return db.capsules.find((c) => c.id === id) ?? null;
+}
+
+export async function localGetPhotoStats(
+  capsuleId: string,
+  guestId: string | null
+): Promise<{
+  totalPhotos: number;
+  participantCount: number;
+  guestShotsUsed: number;
+}> {
+  const db = await readDb();
+  const rows = db.photos.filter((p) => p.capsule_id === capsuleId);
+  const uniqueGuests = new Set(rows.map((r) => r.guest_id));
+  const guestShotsUsed = guestId
+    ? rows.filter((r) => r.guest_id === guestId).length
+    : 0;
+  return {
+    totalPhotos: rows.length,
+    participantCount: uniqueGuests.size,
+    guestShotsUsed,
+  };
+}
+
+export async function localInsertPhoto(input: {
+  capsuleId: string;
+  guestId: string;
+  guestName: string;
+  r2Key: string;
+}): Promise<{ photo: PhotoRecord; shotsUsed: number; maxShots: number }> {
+  const db = await readDb();
+  const capsule = db.capsules.find((c) => c.id === input.capsuleId);
+  if (!capsule) {
+    throw new Error("CAPSULE_NOT_FOUND");
+  }
+  if (Date.now() >= new Date(capsule.reveal_at).getTime()) {
+    throw new Error("CAPSULE_ALREADY_REVEALED");
+  }
+  const existingGuestShots = db.photos.filter(
+    (p) => p.capsule_id === input.capsuleId && p.guest_id === input.guestId
+  ).length;
+  if (existingGuestShots >= capsule.max_shots) {
+    throw new Error("SHOT_LIMIT_REACHED");
+  }
+
+  const photo: PhotoRecord = {
+    id: randomUUID(),
+    capsule_id: input.capsuleId,
+    guest_id: input.guestId,
+    guest_name: input.guestName,
+    r2_key: input.r2Key,
+    created_at: new Date().toISOString(),
+  };
+
+  db.photos.push(photo);
+  await writeDb(db);
+
+  return {
+    photo,
+    shotsUsed: existingGuestShots + 1,
+    maxShots: capsule.max_shots,
+  };
+}
+
+export async function localListPhotos(
+  capsuleId: string
+): Promise<PhotoRecord[]> {
+  const db = await readDb();
+  return db.photos
+    .filter((p) => p.capsule_id === capsuleId)
+    .sort(
+      (a, b) =>
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+}
+
+export async function localSaveUploadBytes(
+  r2Key: string,
+  bytes: Buffer
+): Promise<void> {
+  const fullPath = resolveSafeUploadPath(r2Key);
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, bytes);
+}
+
+export async function localUploadExists(r2Key: string): Promise<boolean> {
+  try {
+    const fullPath = resolveSafeUploadPath(r2Key);
+    await fs.access(fullPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function localReadUploadBytes(r2Key: string): Promise<Buffer> {
+  const fullPath = resolveSafeUploadPath(r2Key);
+  return fs.readFile(fullPath);
+}

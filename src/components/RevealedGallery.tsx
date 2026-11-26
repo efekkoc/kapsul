@@ -1,0 +1,1017 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import JSZip from "jszip";
+import {
+  Aperture,
+  Award,
+  Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Film,
+  FolderArchive,
+  Instagram,
+  PartyPopper,
+  RefreshCw,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import type {
+  CapsuleRecord,
+  RevealedGalleryResponse,
+  RevealedPhoto,
+} from "@/lib/types";
+import { formatTurkishDateTime, formatTurkishTime } from "@/lib/time";
+import { generateStoryRecapBlob } from "@/lib/story-export";
+import { useToast } from "@/components/Toast";
+import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
+
+interface RevealedGalleryProps {
+  capsule: CapsuleRecord;
+}
+
+const POLAROID_TILTS = [
+  "-rotate-2",
+  "rotate-[1.8deg]",
+  "-rotate-[1.2deg]",
+  "rotate-[2.2deg]",
+  "-rotate-[1.8deg]",
+  "rotate-1",
+];
+
+const TAPE_TILTS = [
+  "-rotate-3",
+  "rotate-2",
+  "-rotate-1",
+  "rotate-3",
+  "-rotate-2",
+  "rotate-1",
+];
+
+function sanitizeFilename(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ı/g, "i")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "kapsul"
+  );
+}
+
+function guessExtensionFromBlob(blob: Blob, url: string): string {
+  if (blob.type === "image/jpeg") return "jpg";
+  if (blob.type === "image/webp") return "webp";
+  if (url.includes(".jpg")) return "jpg";
+  return "webp";
+}
+
+/**
+ * Lightweight zero-dependency editorial silver/white confetti burst on a canvas overlay.
+ */
+function launchEditorialConfetti(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const colors = ["#FFFFFF", "#E4E4E7", "#A1A1AA", "#F5F5F4", "#D4D4D8"];
+  const particles = Array.from({ length: 95 }, (_, i) => {
+    const fromLeft = i % 2 === 0;
+    const angle = fromLeft
+      ? -Math.PI / 3 + (Math.random() - 0.5) * 0.7
+      : (-2 * Math.PI) / 3 + (Math.random() - 0.5) * 0.7;
+    const speed = 7 + Math.random() * 11;
+    return {
+      x: fromLeft ? width * 0.15 : width * 0.85,
+      y: height * 0.65,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 4,
+      w: 5 + Math.random() * 6,
+      h: 3 + Math.random() * 4,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.25,
+      color: colors[i % colors.length],
+      alpha: 1,
+    };
+  });
+
+  let frame = 0;
+  const maxFrames = 140;
+
+  const tick = () => {
+    frame += 1;
+    ctx.clearRect(0, 0, width, height);
+
+    for (const p of particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.28; // gravity
+      p.vx *= 0.99;
+      p.rot += p.vRot;
+      if (frame > 85) {
+        p.alpha = Math.max(0, p.alpha - 0.022);
+      }
+
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+
+    if (frame < maxFrames) {
+      requestAnimationFrame(tick);
+    } else {
+      ctx.clearRect(0, 0, width, height);
+    }
+  };
+
+  requestAnimationFrame(tick);
+}
+
+export function RevealedGallery({ capsule }: RevealedGalleryProps) {
+  const { showToast } = useToast();
+  const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [gallery, setGallery] = useState<RevealedGalleryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [envelopeOpened, setEnvelopeOpened] = useState(false);
+
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [isZipping, setIsZipping] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [downloadingSingleId, setDownloadingSingleId] = useState<string | null>(
+    null
+  );
+  const [isExportingStory, setIsExportingStory] = useState(false);
+  const [isSavingAllToPhotos, setIsSavingAllToPhotos] = useState(false);
+
+  const loadGallery = useCallback(async (retryCount = 0) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/capsules/${encodeURIComponent(capsule.slug)}/photos`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        // Handle sub-second clock skew right when countdown hits 00:00
+        if (res.status === 403 && retryCount < 3) {
+          setTimeout(() => {
+            loadGallery(retryCount + 1);
+          }, 1100);
+          return;
+        }
+        setError(data.error || "Fotoğraflar yüklenemedi.");
+        setLoading(false);
+        return;
+      }
+      setGallery(data as RevealedGalleryResponse);
+      setLoading(false);
+    } catch {
+      setError("Galeriye bağlanırken bir hata oluştu.");
+      setLoading(false);
+    }
+  }, [capsule.slug]);
+
+  useEffect(() => {
+    loadGallery();
+  }, [loadGallery]);
+
+  const photos = useMemo(() => gallery?.photos ?? [], [gallery]);
+  const activePhoto: RevealedPhoto | null =
+    activeIndex !== null && photos[activeIndex] ? photos[activeIndex] : null;
+
+  // Compute fun lab report stats (Top Photographer MVP, first/last shot times)
+  const labStats = useMemo(() => {
+    if (photos.length === 0) {
+      return {
+        topPhotographer: null as { name: string; count: number } | null,
+        firstShotTime: null as string | null,
+        lastShotTime: null as string | null,
+      };
+    }
+
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const p of photos) {
+      const existing = counts.get(p.guestId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(p.guestId, { name: p.guestName, count: 1 });
+      }
+    }
+
+    let topPhotographer: { name: string; count: number } | null = null;
+    for (const entry of counts.values()) {
+      if (!topPhotographer || entry.count > topPhotographer.count) {
+        topPhotographer = entry;
+      }
+    }
+
+    return {
+      topPhotographer,
+      firstShotTime: formatTurkishTime(photos[0].createdAt),
+      lastShotTime: formatTurkishTime(photos[photos.length - 1].createdAt),
+    };
+  }, [photos]);
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveIndex(null);
+      } else if (e.key === "ArrowRight") {
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev + 1) % photos.length
+        );
+      } else if (e.key === "ArrowLeft") {
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev - 1 + photos.length) % photos.length
+        );
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeIndex, photos.length]);
+
+  function handleOpenEnvelope() {
+    setEnvelopeOpened(true);
+    setTimeout(() => {
+      launchEditorialConfetti(confettiCanvasRef.current);
+    }, 80);
+  }
+
+  async function handleDownloadSingle(photo: RevealedPhoto, index: number) {
+    if (downloadingSingleId) return;
+    setDownloadingSingleId(photo.id);
+    try {
+      const response = await fetch(photo.url);
+      if (!response.ok) throw new Error("İndirme başarısız.");
+      const blob = await response.blob();
+      const ext = guessExtensionFromBlob(blob, photo.url);
+      const mimeType = ext === "jpg" ? "image/jpeg" : "image/webp";
+      const filename = `${sanitizeFilename(capsule.title)}-${String(
+        index + 1
+      ).padStart(2, "0")}-${sanitizeFilename(photo.guestName)}.${ext}`;
+
+      // On iOS/Android, use native share sheet so users can tap "Save Image" directly to Photos
+      const file = new File([blob], filename, { type: mimeType });
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${capsule.title} — ${photo.guestName}`,
+          });
+          showToast("Fotoğraf kaydedildi!", "success");
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof DOMException && shareErr.name === "AbortError") {
+            return;
+          }
+          // Fall through to direct download on non-abort errors
+        }
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      showToast("Fotoğraf indirildi.", "success");
+    } catch {
+      showToast("Fotoğraf kaydedilemedi. Lütfen tekrar dene.", "error");
+    } finally {
+      setDownloadingSingleId(null);
+    }
+  }
+
+  async function handleSaveAllToPhotos() {
+    if (isSavingAllToPhotos || photos.length === 0) return;
+    setIsSavingAllToPhotos(true);
+    try {
+      const files: File[] = [];
+      for (let i = 0; i < photos.length; i++) {
+        const photo = photos[i];
+        const res = await fetch(photo.url);
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        const ext = guessExtensionFromBlob(blob, photo.url);
+        const mimeType = ext === "jpg" ? "image/jpeg" : "image/webp";
+        const filename = `${sanitizeFilename(capsule.title)}-${String(
+          i + 1
+        ).padStart(2, "0")}-${sanitizeFilename(photo.guestName)}.${ext}`;
+        files.push(new File([blob], filename, { type: mimeType }));
+      }
+
+      if (
+        files.length > 0 &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files })
+      ) {
+        try {
+          await navigator.share({
+            files,
+            title: `${capsule.title} — Kapsül`,
+          });
+          showToast("Fotoğraflar paylaşım menüsünde hazır!", "success");
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof DOMException && shareErr.name === "AbortError") {
+            return;
+          }
+        }
+      }
+
+      // Desktop / unsupported browser fallback: download ZIP
+      await handleDownloadAllZip();
+    } catch {
+      showToast("Fotoğraflar hazırlanamadı.", "error");
+    } finally {
+      setIsSavingAllToPhotos(false);
+    }
+  }
+
+  async function handleDownloadAllZip() {
+    if (isZipping || photos.length === 0) return;
+    setIsZipping(true);
+    setZipProgress({ done: 0, total: photos.length });
+
+    try {
+      const zip = new JSZip();
+      const folderName = sanitizeFilename(capsule.title);
+      const folder = zip.folder(folderName) ?? zip;
+
+      let completed = 0;
+      const concurrency = 4;
+      const queue = photos.map((photo, index) => ({ photo, index }));
+
+      const worker = async () => {
+        while (queue.length > 0) {
+          const item = queue.shift();
+          if (!item) break;
+          const res = await fetch(item.photo.url);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const ext = guessExtensionFromBlob(blob, item.photo.url);
+          const fileName = `${String(item.index + 1).padStart(
+            2,
+            "0"
+          )}-${sanitizeFilename(item.photo.guestName)}.${ext}`;
+          folder.file(fileName, blob);
+          completed += 1;
+          setZipProgress({ done: completed, total: photos.length });
+        }
+      };
+
+      await Promise.all(
+        Array.from({ length: Math.min(concurrency, photos.length) }, () =>
+          worker()
+        )
+      );
+
+      const zipBlob = await zip.generateAsync({ type: "blob" });
+      const objectUrl = URL.createObjectURL(zipBlob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `${folderName}-kapsul.zip`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      showToast("Tüm fotoğraflar ZIP olarak indirildi!", "success");
+    } catch {
+      showToast("ZIP arşivi hazırlanırken bir hata oluştu.", "error");
+    } finally {
+      setIsZipping(false);
+      setZipProgress(null);
+    }
+  }
+
+  async function handleExportStoryCard() {
+    if (isExportingStory || photos.length === 0) return;
+    setIsExportingStory(true);
+    try {
+      const blob = await generateStoryRecapBlob({
+        capsule,
+        photos,
+        participantCount: gallery?.participantCount ?? 1,
+      });
+
+      const fileName = `${sanitizeFilename(capsule.title)}-story.jpg`;
+      const file = new File([blob], fileName, { type: "image/jpeg" });
+
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${capsule.title} — Kapsül`,
+          });
+          showToast("Story kartı hazır!", "success");
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof DOMException && shareErr.name === "AbortError") {
+            return;
+          }
+        }
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      showToast("9:16 Story kartı indirildi!", "success");
+    } catch {
+      showToast("Story kartı oluşturulamadı.", "error");
+    } finally {
+      setIsExportingStory(false);
+    }
+  }
+
+  return (
+    <div className="relative min-h-dvh text-zinc-50">
+      <AmbientPingPongBg />
+
+      {/* Confetti overlay canvas */}
+      <canvas
+        ref={confettiCanvasRef}
+        className="pointer-events-none fixed inset-0 z-[70] h-full w-full"
+      />
+
+      {/* ============================================================
+          INTRO RITUAL: 35MM FILM ENVELOPE UNBOXING OVERLAY
+         ============================================================ */}
+      {!envelopeOpened && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
+          <div className="w-full max-w-md rounded-[32px] border border-white/[0.14] bg-zinc-950/75 p-7 text-center shadow-[0_32px_100px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:p-9">
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] shadow-[0_0_40px_rgba(255,255,255,0.12)]">
+              <Film className="h-7 w-7 text-white" />
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 font-mono text-[10px] tracking-[0.2em] text-zinc-200 uppercase">
+              <Sparkles className="h-3 w-3" />
+              35MM BANYO TAMAMLANDI
+            </div>
+
+            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white">
+              {capsule.title}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+              <span className="text-zinc-200">{capsule.created_by}</span>{" "}
+              tarafından kilitlenen film rulosu yıkandı ve baskılar zarfa
+              yerleştirildi.
+            </p>
+
+            {/* Quick envelope stamp stats */}
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <div className="rounded-2xl border border-white/10 bg-black/45 px-4 py-3">
+                <div className="font-mono text-xl font-semibold text-white">
+                  {loading ? "—" : gallery?.totalPhotos ?? 0}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  Baskı Hazır
+                </div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-black/45 px-4 py-3">
+                <div className="font-mono text-xl font-semibold text-white">
+                  {loading ? "—" : gallery?.participantCount ?? 0}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  Katılımcı
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenEnvelope}
+              disabled={loading}
+              className="mt-7 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-4 text-sm font-semibold text-zinc-950 shadow-[0_12px_40px_rgba(255,255,255,0.22)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-60"
+            >
+              <Sparkles className="h-4 w-4" />
+              {loading ? "Film Banyodan Çıkarılıyor..." : "Zarfı Aç & Filmi Gör"}
+            </button>
+
+            <p className="mt-4 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+              {formatTurkishDateTime(capsule.reveal_at)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================
+          MAIN DEVELOPED ROLL EXPERIENCE (SCRAPBOOK + LAB REPORT)
+         ============================================================ */}
+      <div
+        className={`relative z-10 transition-opacity duration-700 ${
+          envelopeOpened ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        {/* Top Glass Navigation */}
+        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#060607]/75 backdrop-blur-2xl">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+            <Link href="/" className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06]">
+                <Aperture className="h-4 w-4 text-white" />
+              </div>
+              <span className="text-sm font-semibold tracking-tight text-white">
+                Kapsül
+              </span>
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  launchEditorialConfetti(confettiCanvasRef.current)
+                }
+                aria-label="Konfeti patlat"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-zinc-200 transition active:scale-90 hover:border-white/30 hover:text-white"
+              >
+                <PartyPopper className="h-4 w-4" />
+              </button>
+
+              {photos.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleExportStoryCard}
+                    disabled={isExportingStory}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35 hover:bg-white/[0.14] disabled:opacity-60"
+                  >
+                    {isExportingStory ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    ) : (
+                      <Instagram className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">Story Kartı</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveAllToPhotos}
+                    disabled={isSavingAllToPhotos || isZipping}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 shadow-[0_6px_24px_rgba(255,255,255,0.16)] transition active:scale-95 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSavingAllToPhotos || isZipping ? (
+                      <>
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
+                        {zipProgress
+                          ? `Hazırlanıyor (${zipProgress.done}/${zipProgress.total})`
+                          : "Hazırlanıyor..."}
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        Fotoğraflara Kaydet
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-5xl px-4 pb-24 pt-10 sm:px-6">
+          {/* Editorial Story Hero */}
+          <section className="mb-12 text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-1 font-mono text-[11px] tracking-widest text-zinc-200 uppercase backdrop-blur-xl">
+              <Sparkles className="h-3 w-3" />
+              Film Yıkandı!
+            </div>
+
+            <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+              {capsule.title}
+            </h1>
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-zinc-400 sm:text-base">
+              <strong className="font-medium text-zinc-200">
+                {capsule.created_by}
+              </strong>{" "}
+              ev sahipliğinde yakalanan tüm 35mm analog kareler burada. Herhangi
+              bir baskıya dokunup yakından inceleyebilirsin.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-medium text-zinc-200 backdrop-blur-xl">
+                <Camera className="h-3.5 w-3.5 text-zinc-400" />
+                <span className="font-mono font-semibold text-white">
+                  {gallery?.totalPhotos ?? 0}
+                </span>
+                <span className="text-zinc-400">Poz</span>
+              </div>
+
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-medium text-zinc-200 backdrop-blur-xl">
+                <Users className="h-3.5 w-3.5 text-zinc-400" />
+                <span className="font-mono font-semibold text-white">
+                  {gallery?.participantCount ?? 0}
+                </span>
+                <span className="text-zinc-400">Katılımcı</span>
+              </div>
+
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-medium text-zinc-200 backdrop-blur-xl">
+                <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                <span className="text-zinc-300">
+                  {formatTurkishDateTime(capsule.reveal_at)}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Error state */}
+          {!loading && error && (
+            <div className="mx-auto max-w-md rounded-[28px] border border-white/12 bg-white/[0.05] p-8 text-center backdrop-blur-2xl">
+              <p className="text-sm text-zinc-300">{error}</p>
+              <button
+                type="button"
+                onClick={() => loadGallery(0)}
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Tekrar Dene
+              </button>
+            </div>
+          )}
+
+          {/* Empty roll state */}
+          {!loading && !error && photos.length === 0 && (
+            <div className="mx-auto max-w-md rounded-[28px] border border-white/12 bg-white/[0.05] p-10 text-center backdrop-blur-2xl">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-white/12 bg-black/40">
+                <Camera className="h-5 w-5 text-zinc-400" />
+              </div>
+              <h2 className="text-base font-semibold text-white">
+                Bu makarada hiç fotoğraf yok
+              </h2>
+              <p className="mt-1.5 text-sm text-zinc-400">
+                Yıkanma saatine kadar kimse poz çekmediği için zarf boş çıktı.
+              </p>
+            </div>
+          )}
+
+          {/* ============================================================
+              POLAROID SCRAPBOOK TABLE (TILTED TAPED PRINTS)
+             ============================================================ */}
+          {envelopeOpened && !loading && !error && photos.length > 0 && (
+            <section className="grid grid-cols-1 gap-9 sm:grid-cols-2 lg:grid-cols-3">
+              {photos.map((photo, index) => {
+                const tiltClass = POLAROID_TILTS[index % POLAROID_TILTS.length];
+                const tapeClass = TAPE_TILTS[index % TAPE_TILTS.length];
+                const frameNumber = String(index + 1).padStart(2, "0");
+
+                return (
+                  <article
+                    key={photo.id}
+                    style={{ animationDelay: `${Math.min(index * 70, 560)}ms` }}
+                    className={`animate-polaroid-in group relative ${tiltClass} transition-all duration-300 ease-out hover:z-20 hover:rotate-0 hover:scale-[1.03]`}
+                  >
+                    {/* Translucent matte masking tape strip at the top */}
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute -top-3 left-1/2 z-10 h-6 w-20 -translate-x-1/2 ${tapeClass} rounded-[2px] border border-white/20 bg-white/25 shadow-sm backdrop-blur-md`}
+                    />
+
+                    {/* Quick save to Photos button on each Polaroid */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDownloadSingle(photo, index);
+                      }}
+                      disabled={downloadingSingleId === photo.id}
+                      aria-label="Fotoğraflara kaydet"
+                      className="absolute right-5 top-5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition active:scale-90 hover:bg-black/80 disabled:opacity-50"
+                    >
+                      {downloadingSingleId === photo.id ? (
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+
+                    {/* Physical Polaroid Paper Print */}
+                    <button
+                      type="button"
+                      onClick={() => setActiveIndex(index)}
+                      className="block w-full rounded-[6px] bg-[#F6F4EF] p-3 pb-5 text-left text-zinc-900 shadow-[0_24px_60px_rgba(0,0,0,0.72)] ring-1 ring-black/15 transition focus:outline-none focus:ring-2 focus:ring-white"
+                    >
+                      {/* Photo frame */}
+                      <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
+                        <img
+                          src={photo.url}
+                          alt={`${photo.guestName} tarafından çekilen fotoğraf`}
+                          decoding="async"
+                          className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                        />
+                        <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
+                          EXP #{frameNumber}
+                        </span>
+                      </div>
+
+                      {/* Wide Polaroid caption area */}
+                      <div className="mt-4 flex items-end justify-between gap-2 px-1">
+                        <div className="min-w-0">
+                          <div className="truncate font-serif text-lg italic leading-tight text-zinc-900">
+                            {photo.guestName}&apos;in objektifinden
+                          </div>
+                          <div className="mt-0.5 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                            35MM KODAK · {capsule.title}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <span className="font-mono text-xs font-semibold text-zinc-700">
+                            {formatTurkishTime(photo.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+
+          {/* ============================================================
+              35MM DARKROOM LAB REPORT CLIPBOARD (INSPIRED BY REPORT CARD)
+             ============================================================ */}
+          {!loading && !error && photos.length > 0 && (
+            <section className="mx-auto mt-20 max-w-2xl">
+              <div className="relative rounded-[28px] border border-white/[0.14] bg-white/[0.05] p-6 shadow-[0_28px_80px_rgba(0,0,0,0.7)] backdrop-blur-2xl sm:p-8">
+                {/* Clipboard top metallic notch */}
+                <div
+                  aria-hidden="true"
+                  className="mx-auto -mt-10 mb-5 flex h-7 w-28 items-center justify-center rounded-full border border-white/20 bg-zinc-900 shadow-lg"
+                >
+                  <div className="h-1.5 w-12 rounded-full bg-white/30" />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08]">
+                      <Film className="h-5 w-5 text-white" />
+                    </div>
+                    <div>
+                      <div className="font-mono text-[11px] tracking-widest text-zinc-400 uppercase">
+                        KAPSÜL BANYO LABORATUVARI
+                      </div>
+                      <h2 className="text-lg font-semibold tracking-tight text-white">
+                        Film Makarası Raporu
+                      </h2>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-white">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    YIKANDI
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
+                    <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                      TOPLAM POZ
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-white">
+                      {photos.length}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
+                    <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                      KATILIMCI
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-white">
+                      {gallery?.participantCount ?? 0}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
+                    <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                      İLK POZ
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-white">
+                      {labStats.firstShotTime ?? "—"}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
+                    <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                      SON POZ
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-semibold text-white">
+                      {labStats.lastShotTime ?? "—"}
+                    </div>
+                  </div>
+                </div>
+
+                {labStats.topPhotographer && (
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950">
+                        <Award className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="font-mono text-[10px] tracking-widest text-zinc-400 uppercase">
+                          GECENİN FOTOĞRAFÇISI
+                        </div>
+                        <div className="text-sm font-semibold text-white">
+                          {labStats.topPhotographer.name}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-white/15 bg-black/40 px-3 py-1 font-mono text-xs font-semibold text-zinc-100">
+                      {labStats.topPhotographer.count} poz
+                    </span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Viral Loop CTA */}
+          <section className="mt-14 rounded-[28px] border border-white/[0.12] bg-white/[0.045] p-7 text-center backdrop-blur-2xl sm:p-10">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.08]">
+              <Aperture className="h-6 w-6 text-white" />
+            </div>
+            <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              Bir sonraki buluşma için hazır mısın?
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-zinc-400">
+              Saniyeler içinde kendi tek kullanımlık film kapsülünü oluştur,
+              arkadaşlarına tek linkle gönder.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition active:scale-95 hover:bg-zinc-200"
+              >
+                <Aperture className="h-4 w-4" />
+                Kendi Kapsülünü Oluştur
+              </Link>
+              {photos.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleExportStoryCard}
+                    disabled={isExportingStory}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
+                  >
+                    <Instagram className="h-4 w-4 text-zinc-200" />
+                    {isExportingStory
+                      ? "Hazırlanıyor..."
+                      : "Story Kartı İndir (9:16)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadAllZip}
+                    disabled={isZipping}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-black/40 px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/30 disabled:opacity-60"
+                  >
+                    <FolderArchive className="h-4 w-4 text-zinc-300" />
+                    Tümünü İndir (ZIP)
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        </main>
+      </div>
+
+      {/* Full-Screen Polaroid Lightbox */}
+      {activePhoto && activeIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex flex-col bg-black/92 backdrop-blur-2xl"
+        >
+          <div
+            className="flex items-center justify-between px-4 py-4 sm:px-6"
+            style={{
+              paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)",
+            }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-sm font-semibold text-white">
+                  {activePhoto.guestName}
+                </span>
+                <span className="font-mono text-xs text-zinc-500">
+                  {activeIndex + 1} / {photos.length}
+                </span>
+              </div>
+              <p className="font-mono text-[11px] text-zinc-400">
+                {formatTurkishTime(activePhoto.createdAt)}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleDownloadSingle(activePhoto, activeIndex)}
+                disabled={downloadingSingleId === activePhoto.id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-60"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {downloadingSingleId === activePhoto.id
+                  ? "Hazırlanıyor..."
+                  : "Kaydet"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveIndex(null)}
+                aria-label="Kapat"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-200 transition hover:border-white/35 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-8">
+            {photos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveIndex(
+                    (activeIndex - 1 + photos.length) % photos.length
+                  )
+                }
+                aria-label="Önceki fotoğraf"
+                className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:border-white/35 sm:left-6"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+
+            <div className="max-w-2xl rounded-[8px] bg-[#F6F4EF] p-3 pb-6 text-zinc-900 shadow-[0_30px_100px_rgba(0,0,0,0.9)]">
+              <img
+                src={activePhoto.url}
+                alt={`${activePhoto.guestName} tarafından çekilen fotoğraf`}
+                className="max-h-[68dvh] max-w-full rounded-[2px] object-contain"
+              />
+              <div className="mt-3.5 flex items-center justify-between px-1">
+                <span className="font-serif text-lg italic text-zinc-900">
+                  {activePhoto.guestName}&apos;in objektifinden
+                </span>
+                <span className="font-mono text-xs text-zinc-500">
+                  EXP #{String(activeIndex + 1).padStart(2, "0")} ·{" "}
+                  {formatTurkishTime(activePhoto.createdAt)}
+                </span>
+              </div>
+            </div>
+
+            {photos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveIndex((activeIndex + 1) % photos.length)
+                }
+                aria-label="Sonraki fotoğraf"
+                className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:border-white/35 sm:right-6"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,538 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Aperture,
+  BellRing,
+  Camera,
+  Check,
+  Clock,
+  Copy,
+  Film,
+  MessageCircle,
+  Sparkles,
+  User,
+  CalendarClock,
+  ArrowLeft,
+} from "lucide-react";
+import type { CapsuleRecord } from "@/lib/types";
+import {
+  computePresetRevealDate,
+  formatTurkishDateTime,
+  toDateTimeLocalValue,
+  type RevealPresetId,
+} from "@/lib/time";
+import { saveGuestForCapsule } from "@/lib/guest";
+import { useToast } from "@/components/Toast";
+import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
+import { QrCodeCard } from "@/components/QrCodeCard";
+
+const SHOT_OPTIONS = [5, 10, 15, 20] as const;
+
+const REVEAL_PRESETS: { id: RevealPresetId; label: string }[] = [
+  { id: "tomorrow_noon", label: "Yarın 12:00" },
+  { id: "in_6h", label: "6 Saat Sonra" },
+  { id: "in_12h", label: "12 Saat Sonra" },
+  { id: "custom", label: "Özel Tarih" },
+];
+
+export function CreateCapsuleFlow() {
+  const router = useRouter();
+  const { showToast } = useToast();
+
+  const [title, setTitle] = useState("");
+  const [hostName, setHostName] = useState("");
+  const [maxShots, setMaxShots] = useState<number>(10);
+  const [revealPreset, setRevealPreset] =
+    useState<RevealPresetId>("tomorrow_noon");
+  const [customRevealLocal, setCustomRevealLocal] = useState<string>(() =>
+    toDateTimeLocalValue(computePresetRevealDate("tomorrow_noon"))
+  );
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createdCapsule, setCreatedCapsule] = useState<CapsuleRecord | null>(
+    null
+  );
+  const [copied, setCopied] = useState(false);
+
+  const shareUrl = useMemo(() => {
+    if (!createdCapsule) return "";
+    if (typeof window !== "undefined") {
+      return `${window.location.origin}/c/${createdCapsule.slug}`;
+    }
+    const base = process.env.NEXT_PUBLIC_APP_URL || "";
+    return `${base}/c/${createdCapsule.slug}`;
+  }, [createdCapsule]);
+
+  const previewRevealLabel = useMemo(() => {
+    if (revealPreset === "custom") {
+      const parsed = new Date(customRevealLocal);
+      if (Number.isNaN(parsed.getTime())) return "Tarih seçin";
+      return formatTurkishDateTime(parsed.toISOString());
+    }
+    return formatTurkishDateTime(
+      computePresetRevealDate(revealPreset).toISOString()
+    );
+  }, [revealPreset, customRevealLocal]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    const cleanTitle = title.trim();
+    const cleanHost = hostName.trim();
+
+    if (!cleanTitle) {
+      showToast("Lütfen etkinlik veya kapsül adını yaz.", "error");
+      return;
+    }
+
+    if (!cleanHost) {
+      showToast("Lütfen kendi adını yaz.", "error");
+      return;
+    }
+
+    let revealDate: Date;
+    if (revealPreset === "custom") {
+      revealDate = new Date(customRevealLocal);
+      if (Number.isNaN(revealDate.getTime())) {
+        showToast("Geçerli bir yıkanma tarihi seç.", "error");
+        return;
+      }
+    } else {
+      revealDate = computePresetRevealDate(revealPreset);
+    }
+
+    if (revealDate.getTime() <= Date.now() + 10 * 1000) {
+      showToast("Yıkanma saati şu andan daha ileri bir zaman olmalı.", "error");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/capsules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: cleanTitle,
+          createdBy: cleanHost,
+          maxShots,
+          revealAt: revealDate.toISOString(),
+        }),
+      });
+
+      const payload = await response.json();
+      if (!response.ok) {
+        showToast(payload.error || "Kapsül oluşturulamadı.", "error");
+        return;
+      }
+
+      const capsule = payload.capsule as CapsuleRecord;
+      saveGuestForCapsule(capsule.slug, cleanHost);
+      setCreatedCapsule(capsule);
+      showToast("Kapsül hazır! Arkadaşlarını davet et.", "success");
+    } catch {
+      showToast("Bağlantı hatası. Lütfen tekrar dene.", "error");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      showToast("Kapsül linki kopyalandı!", "success");
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      showToast("Link kopyalanamadı, manuel kopyalayabilirsin.", "error");
+    }
+  }
+
+  function handleWhatsAppShare() {
+    if (!createdCapsule || !shareUrl) return;
+    const revealFormatted = formatTurkishDateTime(createdCapsule.reveal_at);
+    const inviteText = `📸 "${createdCapsule.title}" için tek kullanımlık dijital kameramız hazır!\n\nUygulama indirmeden hemen katıl, ${createdCapsule.max_shots} pozunu çek. Fotoğraflar ${revealFormatted} tarihinde hep birlikte yıkanacak:\n\n${shareUrl}`;
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(inviteText)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  }
+
+  function handleOpenCamera() {
+    if (!createdCapsule) return;
+    router.push(`/c/${createdCapsule.slug}`);
+  }
+
+  // ------------------------------------------------------------------
+  // Instant Share Screen (Monochrome Editorial Frosted Glass)
+  // ------------------------------------------------------------------
+  if (createdCapsule) {
+    return (
+      <div className="relative min-h-dvh w-full">
+        <AmbientPingPongBg />
+
+        <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-5 py-8">
+          <header className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-xl">
+                <Aperture className="h-4 w-4 text-white" />
+              </div>
+              <span className="text-sm font-semibold tracking-tight text-white">
+                Kapsül
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCreatedCapsule(null);
+                setTitle("");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.1] hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Yeni Kapsül
+            </button>
+          </header>
+
+          <main className="my-auto py-8">
+            <div className="rounded-[28px] border border-white/[0.12] bg-white/[0.045] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-medium tracking-wide text-zinc-100">
+                <Sparkles className="h-3 w-3 text-white" />
+                Kapsül Oluşturuldu
+              </div>
+
+              <h1 className="text-2xl font-semibold tracking-tight text-white">
+                {createdCapsule.title}
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
+                Linki grupta paylaş; herkes uygulama indirmeden anı yakalasın.
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <div className="rounded-2xl border border-white/[0.08] bg-black/35 p-3.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+                    <Film className="h-3 w-3 text-zinc-300" />
+                    Kişi Başı Poz
+                  </div>
+                  <div className="mt-1.5 font-mono text-base font-semibold text-white">
+                    {createdCapsule.max_shots} poz
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-white/[0.08] bg-black/35 p-3.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+                    <Clock className="h-3 w-3 text-zinc-300" />
+                    Yıkanma Saati
+                  </div>
+                  <div className="mt-1.5 truncate text-sm font-semibold text-white">
+                    {formatTurkishDateTime(createdCapsule.reveal_at)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between gap-2 rounded-2xl border border-white/[0.1] bg-black/45 px-3.5 py-3">
+                <span className="truncate font-mono text-xs text-zinc-200">
+                  {shareUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="shrink-0 rounded-lg bg-white/10 p-1.5 text-white transition hover:bg-white/20"
+                  aria-label="Linki kopyala"
+                >
+                  {copied ? (
+                    <Check className="h-4 w-4 text-white" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+
+              {/* Instant Party QR Code */}
+              <div className="mt-5 rounded-2xl border border-white/[0.08] bg-black/35 py-4">
+                <QrCodeCard url={shareUrl} size={148} />
+              </div>
+
+              <div className="mt-6 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenCamera}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_30px_rgba(255,255,255,0.16)] transition active:scale-[0.98] hover:bg-zinc-200"
+                >
+                  <Camera className="h-4 w-4" />
+                  Kamerayı Aç
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleWhatsAppShare}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-xl transition active:scale-[0.98] hover:border-white/30 hover:bg-white/[0.14]"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp&apos;ta Paylaş
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/[0.08] bg-black/35 px-5 py-3.5 text-sm font-medium text-zinc-200 transition active:scale-[0.98] hover:border-white/20 hover:text-white"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-4 w-4 text-white" />
+                      Link Kopyalandı
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 text-zinc-400" />
+                      Linki Kopyala
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={`/api/capsules/${encodeURIComponent(createdCapsule.slug)}/reminder`}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.06] bg-transparent px-5 py-3 text-xs font-medium text-zinc-400 transition hover:border-white/15 hover:text-zinc-200"
+                >
+                  <BellRing className="h-3.5 w-3.5" />
+                  Yıkanma Saatini Takvime Ekle
+                </a>
+              </div>
+            </div>
+          </main>
+
+          <footer className="text-center text-xs text-zinc-500">
+            Fotoğraflar yıkanma saatine kadar herkesten gizli kalır.
+          </footer>
+        </div>
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // View 1: Monochrome Editorial Landing & Capsule Creator Form
+  // ------------------------------------------------------------------
+  return (
+    <div className="relative min-h-dvh w-full">
+      <AmbientPingPongBg />
+
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-5 py-7">
+        {/* Brand header */}
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-xl">
+              <Aperture className="h-4 w-4 text-white" />
+            </div>
+            <span className="text-sm font-semibold tracking-tight text-white">
+              Kapsül
+            </span>
+          </div>
+          <span className="rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 font-mono text-[10px] tracking-widest text-zinc-300 backdrop-blur-xl">
+            35MM DİJİTAL
+          </span>
+        </header>
+
+        {/* Main frosted glass form card */}
+        <main className="my-auto py-6">
+          <div className="mb-6">
+            <h1 className="text-[30px] font-semibold leading-[1.12] tracking-tight text-white">
+              Anı çek, filmi kilitle,
+              <span className="block bg-gradient-to-r from-white via-zinc-200 to-zinc-500 bg-clip-text text-transparent">
+                zamanı gelince yıka.
+              </span>
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+              Uygulama yok, hesap yok. Tek linkle herkes katılsın; fotoğraflar
+              belirlediğin saatte hep birlikte açılsın.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-5 rounded-[28px] border border-white/[0.12] bg-white/[0.045] p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+          >
+            {/* 1. Capsule / Event Name */}
+            <div>
+              <label
+                htmlFor="capsule-title"
+                className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
+              >
+                <Film className="h-3.5 w-3.5 text-zinc-400" />
+                Kapsül / Etkinlik Adı
+              </label>
+              <input
+                id="capsule-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={80}
+                placeholder="Örn: Cuma Gecesi, Çeşme Tatili"
+                required
+                className="w-full rounded-2xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
+              />
+            </div>
+
+            {/* 2. Host Name */}
+            <div>
+              <label
+                htmlFor="host-name"
+                className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
+              >
+                <User className="h-3.5 w-3.5 text-zinc-400" />
+                Adın
+              </label>
+              <input
+                id="host-name"
+                type="text"
+                value={hostName}
+                onChange={(e) => setHostName(e.target.value)}
+                maxLength={50}
+                placeholder="Örn: Efe"
+                required
+                className="w-full rounded-2xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
+              />
+            </div>
+
+            {/* 3. Shot Limit per Guest */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                  <Camera className="h-3.5 w-3.5 text-zinc-400" />
+                  Kişi Başı Poz Hakkı
+                </span>
+                <span className="font-mono text-xs text-zinc-300">
+                  {maxShots} poz
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {SHOT_OPTIONS.map((count) => {
+                  const selected = maxShots === count;
+                  return (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => setMaxShots(count)}
+                      className={`rounded-xl border py-2.5 font-mono text-sm font-semibold transition active:scale-95 ${
+                        selected
+                          ? "border-white bg-white text-zinc-950 shadow-[0_4px_20px_rgba(255,255,255,0.18)]"
+                          : "border-white/[0.1] bg-black/35 text-zinc-400 hover:border-white/25 hover:text-zinc-100"
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4. Reveal Time */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                  <CalendarClock className="h-3.5 w-3.5 text-zinc-400" />
+                  Filmin Yıkanma Saati
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  {previewRevealLabel}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {REVEAL_PRESETS.map((preset) => {
+                  const selected = revealPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setRevealPreset(preset.id);
+                        if (preset.id === "custom") {
+                          setCustomRevealLocal(
+                            toDateTimeLocalValue(
+                              new Date(Date.now() + 2 * 60 * 1000)
+                            )
+                          );
+                        } else {
+                          setCustomRevealLocal(
+                            toDateTimeLocalValue(
+                              computePresetRevealDate(preset.id)
+                            )
+                          );
+                        }
+                      }}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-medium transition active:scale-[0.98] ${
+                        selected
+                          ? "border-white bg-white text-zinc-950 shadow-[0_4px_20px_rgba(255,255,255,0.15)]"
+                          : "border-white/[0.1] bg-black/35 text-zinc-400 hover:border-white/25 hover:text-zinc-100"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {revealPreset === "custom" && (
+                <div className="mt-2.5 space-y-2">
+                  <input
+                    type="datetime-local"
+                    value={customRevealLocal}
+                    onChange={(e) => setCustomRevealLocal(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-zinc-500">Hızlı seç:</span>
+                    {[
+                      { label: "+1 dk", mins: 1 },
+                      { label: "+2 dk", mins: 2 },
+                      { label: "+5 dk", mins: 5 },
+                      { label: "+1 saat", mins: 60 },
+                    ].map((quick) => (
+                      <button
+                        key={quick.label}
+                        type="button"
+                        onClick={() =>
+                          setCustomRevealLocal(
+                            toDateTimeLocalValue(
+                              new Date(Date.now() + quick.mins * 60 * 1000)
+                            )
+                          )
+                        }
+                        className="rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.12]"
+                      >
+                        {quick.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_35px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
+                  Kapsül Hazırlanıyor...
+                </>
+              ) : (
+                <>
+                  <Aperture className="h-4 w-4" />
+                  Kapsülü Oluştur
+                </>
+              )}
+            </button>
+          </form>
+        </main>
+
+        <footer className="text-center text-[11px] text-zinc-500">
+          Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt
+        </footer>
+      </div>
+    </div>
+  );
+}

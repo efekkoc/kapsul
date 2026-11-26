@@ -1,0 +1,150 @@
+import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { createPresignedDownloadUrl } from "@/lib/r2";
+import { createSupabaseSignedDownloadUrl } from "@/lib/supabase-storage";
+import {
+  isR2Configured,
+  isSupabaseConfigured,
+  localGetCapsuleBySlug,
+  localListPhotos,
+} from "@/lib/local-store";
+import type { CapsuleRecord, PhotoRecord, RevealedPhoto } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { slug } = await context.params;
+    const cleanSlug = slug?.trim().toLowerCase();
+
+    if (!cleanSlug || !/^[a-z0-9-]+$/.test(cleanSlug)) {
+      return NextResponse.json(
+        { error: "Geçersiz kapsül bağlantısı." },
+        { status: 400 }
+      );
+    }
+
+    let capsule: CapsuleRecord | null = null;
+    let records: PhotoRecord[] = [];
+
+    if (!isSupabaseConfigured()) {
+      capsule = await localGetCapsuleBySlug(cleanSlug);
+      if (!capsule) {
+        return NextResponse.json(
+          { error: "Böyle bir kapsül bulunamadı." },
+          { status: 404 }
+        );
+      }
+
+      const serverNow = new Date();
+      if (serverNow.getTime() < new Date(capsule.reveal_at).getTime()) {
+        return NextResponse.json(
+          {
+            error: "Film henüz yıkanmadı! Fotoğraflar zamanı gelince açılacak.",
+            serverNow: serverNow.toISOString(),
+            revealAt: capsule.reveal_at,
+          },
+          { status: 403 }
+        );
+      }
+
+      records = await localListPhotos(capsule.id);
+    } else {
+      const supabase = getSupabaseAdmin();
+
+      const { data: fetchedCapsule, error: capsuleError } = await supabase
+        .from("capsules")
+        .select("*")
+        .eq("slug", cleanSlug)
+        .maybeSingle();
+
+      if (capsuleError) {
+        console.error("Gallery capsule lookup error:", capsuleError);
+        return NextResponse.json(
+          { error: "Kapsül bilgileri alınamadı." },
+          { status: 500 }
+        );
+      }
+
+      if (!fetchedCapsule) {
+        return NextResponse.json(
+          { error: "Böyle bir kapsül bulunamadı." },
+          { status: 404 }
+        );
+      }
+
+      capsule = fetchedCapsule as CapsuleRecord;
+
+      const serverNow = new Date();
+      if (serverNow.getTime() < new Date(capsule.reveal_at).getTime()) {
+        return NextResponse.json(
+          {
+            error: "Film henüz yıkanmadı! Fotoğraflar zamanı gelince açılacak.",
+            serverNow: serverNow.toISOString(),
+            revealAt: capsule.reveal_at,
+          },
+          { status: 403 }
+        );
+      }
+
+      const { data: photos, error: photosError } = await supabase
+        .from("photos")
+        .select("*")
+        .eq("capsule_id", capsule.id)
+        .order("created_at", { ascending: true });
+
+      if (photosError) {
+        console.error("Gallery photos fetch error:", photosError);
+        return NextResponse.json(
+          { error: "Fotoğraflar yüklenemedi." },
+          { status: 500 }
+        );
+      }
+
+      records = (photos ?? []) as PhotoRecord[];
+    }
+
+    const uniqueGuests = new Set(records.map((p) => p.guest_id));
+    const useR2 = isR2Configured();
+    const useSupabaseStorage = !useR2 && isSupabaseConfigured();
+
+    const signedPhotos: RevealedPhoto[] = await Promise.all(
+      records.map(async (photo) => {
+        const url = useR2
+          ? await createPresignedDownloadUrl({
+              key: photo.r2_key,
+              expiresInSeconds: 900,
+            })
+          : useSupabaseStorage
+            ? await createSupabaseSignedDownloadUrl(photo.r2_key, 900)
+            : `/api/local-storage/${photo.r2_key}`;
+
+        return {
+          id: photo.id,
+          guestId: photo.guest_id,
+          guestName: photo.guest_name,
+          url,
+          createdAt: photo.created_at,
+        };
+      })
+    );
+
+    return NextResponse.json({
+      capsule,
+      serverNow: new Date().toISOString(),
+      totalPhotos: signedPhotos.length,
+      participantCount: uniqueGuests.size,
+      photos: signedPhotos,
+    });
+  } catch (err) {
+    console.error("GET /api/capsules/[slug]/photos error:", err);
+    return NextResponse.json(
+      { error: "Galeri yüklenirken bir sunucu hatası oluştu." },
+      { status: 500 }
+    );
+  }
+}

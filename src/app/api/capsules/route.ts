@@ -1,0 +1,126 @@
+import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { generateSlug } from "@/lib/slug";
+import { isSupabaseConfigured, localCreateCapsule } from "@/lib/local-store";
+
+export const runtime = "nodejs";
+
+const ALLOWED_MAX_SHOTS_MIN = 1;
+const ALLOWED_MAX_SHOTS_MAX = 50;
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "Geçersiz istek gövdesi." },
+        { status: 400 }
+      );
+    }
+
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const createdBy =
+      typeof body.createdBy === "string" ? body.createdBy.trim() : "";
+    const maxShots = Number(body.maxShots);
+    const revealAtRaw =
+      typeof body.revealAt === "string" ? body.revealAt : "";
+
+    if (title.length < 1 || title.length > 80) {
+      return NextResponse.json(
+        { error: "Kapsül adı 1 ile 80 karakter arasında olmalıdır." },
+        { status: 400 }
+      );
+    }
+
+    if (createdBy.length < 1 || createdBy.length > 50) {
+      return NextResponse.json(
+        { error: "Ev sahibi adı 1 ile 50 karakter arasında olmalıdır." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !Number.isInteger(maxShots) ||
+      maxShots < ALLOWED_MAX_SHOTS_MIN ||
+      maxShots > ALLOWED_MAX_SHOTS_MAX
+    ) {
+      return NextResponse.json(
+        { error: "Poz limiti 1 ile 50 arasında tam sayı olmalıdır." },
+        { status: 400 }
+      );
+    }
+
+    const revealAtDate = new Date(revealAtRaw);
+    if (Number.isNaN(revealAtDate.getTime())) {
+      return NextResponse.json(
+        { error: "Geçerli bir film yıkanma zamanı seçin." },
+        { status: 400 }
+      );
+    }
+
+    if (revealAtDate.getTime() <= Date.now() + 10 * 1000) {
+      return NextResponse.json(
+        { error: "Filmin yıkanma saati gelecekte bir zaman olmalıdır." },
+        { status: 400 }
+      );
+    }
+
+    const maxFutureMs = 90 * 24 * 60 * 60 * 1000;
+    if (revealAtDate.getTime() > Date.now() + maxFutureMs) {
+      return NextResponse.json(
+        { error: "Yıkanma saati en fazla 90 gün sonrası olabilir." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const capsule = await localCreateCapsule({
+        title,
+        createdBy,
+        maxShots,
+        revealAtIso: revealAtDate.toISOString(),
+      });
+      return NextResponse.json({ capsule }, { status: 201 });
+    }
+
+    const supabase = getSupabaseAdmin();
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const slug = generateSlug(7);
+      const { data, error } = await supabase
+        .from("capsules")
+        .insert({
+          slug,
+          title,
+          max_shots: maxShots,
+          reveal_at: revealAtDate.toISOString(),
+          created_by: createdBy,
+        })
+        .select("*")
+        .single();
+
+      if (!error && data) {
+        return NextResponse.json({ capsule: data }, { status: 201 });
+      }
+
+      if (error?.code !== "23505") {
+        console.error("Capsule insert error:", error);
+        return NextResponse.json(
+          { error: "Kapsül oluşturulurken bir hata oluştu." },
+          { status: 500 }
+        );
+      }
+    }
+
+    return NextResponse.json(
+      { error: "Benzersiz kapsül bağlantısı üretilemedi. Lütfen tekrar deneyin." },
+      { status: 500 }
+    );
+  } catch (err) {
+    console.error("POST /api/capsules error:", err);
+    return NextResponse.json(
+      { error: "Sunucu hatası. Ortam değişkenlerini kontrol edin." },
+      { status: 500 }
+    );
+  }
+}
