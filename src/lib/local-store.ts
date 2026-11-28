@@ -4,8 +4,13 @@ import { randomUUID } from "crypto";
 import type { CapsuleRecord, PhotoRecord } from "./types";
 import { generateSlug } from "./slug";
 
+interface StoredCapsuleRecord extends CapsuleRecord {
+  pin_code?: string | null;
+  host_token?: string | null;
+}
+
 interface LocalDbSchema {
-  capsules: CapsuleRecord[];
+  capsules: StoredCapsuleRecord[];
   photos: PhotoRecord[];
 }
 
@@ -71,6 +76,8 @@ export async function localCreateCapsule(input: {
   createdBy: string;
   maxShots: number;
   revealAtIso: string;
+  pinCode?: string | null;
+  hostToken: string;
 }): Promise<CapsuleRecord> {
   const db = await readDb();
   let slug = generateSlug(7);
@@ -78,7 +85,7 @@ export async function localCreateCapsule(input: {
     slug = generateSlug(7);
   }
 
-  const record: CapsuleRecord = {
+  const record: StoredCapsuleRecord = {
     id: randomUUID(),
     slug,
     title: input.title,
@@ -86,18 +93,60 @@ export async function localCreateCapsule(input: {
     reveal_at: input.revealAtIso,
     created_by: input.createdBy,
     created_at: new Date().toISOString(),
+    pin_code: input.pinCode ?? null,
+    host_token: input.hostToken,
+    has_pin: Boolean(input.pinCode),
   };
 
   db.capsules.push(record);
   await writeDb(db);
-  return record;
+  return {
+    id: record.id,
+    slug: record.slug,
+    title: record.title,
+    max_shots: record.max_shots,
+    reveal_at: record.reveal_at,
+    created_by: record.created_by,
+    created_at: record.created_at,
+    has_pin: Boolean(record.pin_code),
+  };
 }
 
 export async function localGetCapsuleBySlug(
   slug: string
-): Promise<CapsuleRecord | null> {
+): Promise<StoredCapsuleRecord | null> {
   const db = await readDb();
-  return db.capsules.find((c) => c.slug === slug) ?? null;
+  const found = db.capsules.find((c) => c.slug === slug);
+  if (!found) return null;
+  return {
+    ...found,
+    has_pin: Boolean(found.pin_code),
+  };
+}
+
+export async function localUpdateCapsuleRevealAt(input: {
+  slug: string;
+  hostToken: string;
+  newRevealAtIso: string;
+}): Promise<CapsuleRecord | null> {
+  const db = await readDb();
+  const found = db.capsules.find((c) => c.slug === input.slug);
+  if (!found) return null;
+  if (!found.host_token || found.host_token !== input.hostToken) {
+    throw new Error("FORBIDDEN_HOST");
+  }
+  found.reveal_at = input.newRevealAtIso;
+  await writeDb(db);
+  return {
+    id: found.id,
+    slug: found.slug,
+    title: found.title,
+    max_shots: found.max_shots,
+    reveal_at: found.reveal_at,
+    created_by: found.created_by,
+    created_at: found.created_at,
+    has_pin: Boolean(found.pin_code),
+  };
 }
 
 export async function localGetCapsuleById(

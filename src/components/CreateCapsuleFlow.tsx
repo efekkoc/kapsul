@@ -14,6 +14,7 @@ import {
   Copy,
   Film,
   History,
+  Lock,
   MessageCircle,
   Minus,
   Plus,
@@ -34,6 +35,7 @@ import {
   getRecentCapsules,
   rememberCapsule,
   saveGuestForCapsule,
+  saveHostToken,
 } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
@@ -62,6 +64,9 @@ export function CreateCapsuleFlow() {
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [enablePin, setEnablePin] = useState(false);
+  const [pinCode, setPinCode] = useState("");
+  const [createdPin, setCreatedPin] = useState<string | null>(null);
   const [createdCapsule, setCreatedCapsule] = useState<CapsuleRecord | null>(
     null
   );
@@ -160,6 +165,12 @@ export function CreateCapsuleFlow() {
       return;
     }
 
+    const cleanPin = enablePin ? pinCode.replace(/\D/g, "").slice(0, 4) : "";
+    if (enablePin && cleanPin.length !== 4) {
+      showToast("Şifre koruması açıkken 4 haneli rakam gir.", "error");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const response = await fetch("/api/capsules", {
@@ -170,6 +181,7 @@ export function CreateCapsuleFlow() {
           createdBy: cleanHost,
           maxShots,
           revealAt: revealDate.toISOString(),
+          pinCode: enablePin ? cleanPin : null,
         }),
       });
 
@@ -181,12 +193,16 @@ export function CreateCapsuleFlow() {
 
       const capsule = payload.capsule as CapsuleRecord;
       saveGuestForCapsule(capsule.slug, cleanHost);
+      if (typeof payload.hostToken === "string" && payload.hostToken) {
+        saveHostToken(capsule.slug, payload.hostToken);
+      }
       rememberCapsule({
         slug: capsule.slug,
         title: capsule.title,
         revealAt: capsule.reveal_at,
         createdBy: capsule.created_by,
       });
+      setCreatedPin(enablePin ? cleanPin : null);
       setCreatedCapsule(capsule);
       showToast("Kapsül hazır! Arkadaşlarını davet et.", "success");
     } catch {
@@ -211,7 +227,8 @@ export function CreateCapsuleFlow() {
   function handleWhatsAppShare() {
     if (!createdCapsule || !shareUrl) return;
     const revealFormatted = formatTurkishDateTime(createdCapsule.reveal_at);
-    const inviteText = `📸 "${createdCapsule.title}" için tek kullanımlık dijital kameramız hazır!\n\nUygulama indirmeden hemen katıl, ${createdCapsule.max_shots} pozunu çek. Fotoğraflar ${revealFormatted} tarihinde hep birlikte yıkanacak:\n\n${shareUrl}`;
+    const pinLine = createdPin ? `\n🔒 Giriş Şifresi: ${createdPin}` : "";
+    const inviteText = `📸 "${createdCapsule.title}" için tek kullanımlık dijital kameramız hazır!\n\nUygulama indirmeden hemen katıl, ${createdCapsule.max_shots} pozunu çek. Fotoğraflar ${revealFormatted} tarihinde hep birlikte yıkanacak:${pinLine}\n\n${shareUrl}`;
     const waUrl = `https://wa.me/?text=${encodeURIComponent(inviteText)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
   }
@@ -305,6 +322,19 @@ export function CreateCapsuleFlow() {
                   )}
                 </button>
               </div>
+
+              {/* Optional PIN badge on Share Screen */}
+              {createdPin && (
+                <div className="mt-3 flex items-center justify-between rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                    <Lock className="h-3.5 w-3.5 text-zinc-200" />
+                    Kapsül Giriş Şifresi
+                  </span>
+                  <span className="font-mono text-sm font-bold tracking-[0.25em] text-white">
+                    {createdPin}
+                  </span>
+                </div>
+              )}
 
               {/* Instant Party QR Code */}
               <div className="mt-5 rounded-2xl border border-white/[0.08] bg-black/35 py-4">
@@ -689,6 +719,59 @@ export function CreateCapsuleFlow() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+
+            {/* 5. Optional 4-digit PIN Protection (Host chooses) */}
+            <div className="rounded-2xl border border-white/[0.08] bg-black/30 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-3.5 w-3.5 text-zinc-400" />
+                  <div>
+                    <div className="text-xs font-medium text-zinc-200">
+                      Giriş Şifresi (İsteğe Bağlı)
+                    </div>
+                    <div className="text-[10px] text-zinc-500">
+                      Sadece 4 haneli şifreyi bilenler katılsın
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enablePin}
+                  onClick={() => {
+                    setEnablePin((prev) => !prev);
+                    if (enablePin) setPinCode("");
+                  }}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                    enablePin ? "bg-white" : "bg-white/15"
+                  }`}
+                >
+                  <span
+                    className={`block h-4 w-4 translate-y-1 rounded-full transition ${
+                      enablePin
+                        ? "translate-x-6 bg-zinc-950"
+                        : "translate-x-1 bg-zinc-300"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {enablePin && (
+                <div className="mt-3">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={pinCode}
+                    onChange={(e) =>
+                      setPinCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+                    }
+                    placeholder="Örn: 2026"
+                    className="w-full rounded-xl border border-white/15 bg-black/55 px-4 py-2.5 text-center font-mono text-base font-semibold tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
+                  />
                 </div>
               )}
             </div>

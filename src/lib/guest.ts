@@ -7,6 +7,14 @@ function capsuleGuestNameKey(slug: string): string {
   return `kapsul_guest_name_${slug}`;
 }
 
+function capsuleHostTokenKey(slug: string): string {
+  return `kapsul_host_token_${slug}`;
+}
+
+function capsulePinUnlockedKey(slug: string): string {
+  return `kapsul_pin_ok_${slug}`;
+}
+
 function generateUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -113,5 +121,42 @@ export function rememberCapsule(entry: {
     window.localStorage.setItem(RECENT_CAPSULES_KEY, JSON.stringify(updated));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export function saveHostToken(slug: string, token: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(capsuleHostTokenKey(slug), token);
+    window.localStorage.setItem(capsulePinUnlockedKey(slug), "1");
+  } catch {
+    // Ignore
+  }
+}
+
+export function getHostToken(slug: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(capsuleHostTokenKey(slug));
+  } catch {
+    return null;
+  }
+}
+
+export function markCapsulePinUnlocked(slug: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(capsulePinUnlockedKey(slug), "1");
+  } catch {
+    // Ignore
+  }
+}
+
+export function isCapsulePinUnlocked(slug: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(capsulePinUnlockedKey(slug)) === "1";
+  } catch {
+    return false;
   }
 }

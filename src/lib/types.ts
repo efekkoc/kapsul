@@ -6,6 +6,7 @@ export interface CapsuleRecord {
   reveal_at: string;
   created_by: string;
   created_at: string;
+  has_pin?: boolean;
 }
 
 export interface PhotoRecord {

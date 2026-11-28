@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Clapperboard,
   Download,
   Film,
   FolderArchive,
@@ -19,6 +20,7 @@ import {
   Pencil,
   RefreshCw,
   Sparkles,
+  Trophy,
   Users,
   X,
 } from "lucide-react";
@@ -33,6 +35,7 @@ import {
   STORY_TEMPLATES,
   type StoryTemplateId,
 } from "@/lib/story-export";
+import { generateRecapReelsVideo } from "@/lib/reels-export";
 import { getOrCreateGuestId } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
@@ -177,6 +180,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     null
   );
   const [isExportingStory, setIsExportingStory] = useState(false);
+  const [isExportingReels, setIsExportingReels] = useState(false);
+  const [reelsProgress, setReelsProgress] = useState<number>(0);
   const [isSavingAllToPhotos, setIsSavingAllToPhotos] = useState(false);
   const [showStoryPicker, setShowStoryPicker] = useState(false);
   const [selectedStoryIds, setSelectedStoryIds] = useState<string[]>([]);
@@ -290,8 +295,20 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       }
     }
 
+    let mostReacted: { photo: RevealedPhoto; total: number } | null = null;
+    for (const p of photos) {
+      const total = Object.values(p.reactions ?? {}).reduce(
+        (sum, n) => sum + (typeof n === "number" ? n : 0),
+        0
+      );
+      if (total > 0 && (!mostReacted || total > mostReacted.total)) {
+        mostReacted = { photo: p, total };
+      }
+    }
+
     return {
       topPhotographer,
+      mostReacted,
       firstShotTime: formatTurkishTime(photos[0].createdAt),
       lastShotTime: formatTurkishTime(photos[photos.length - 1].createdAt),
     };
@@ -681,6 +698,66 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       showToast("Story kartı kaydedilemedi.", "error");
     } finally {
       setIsExportingStory(false);
+    }
+  }
+
+  async function handleExportReelsVideo() {
+    if (isExportingReels) return;
+    const imagePhotos = photos.filter((p) => p.mediaType !== "video");
+    if (imagePhotos.length === 0) {
+      showToast("Reels videosu için en az 1 fotoğraf gerekli.", "info");
+      return;
+    }
+
+    setIsExportingReels(true);
+    setReelsProgress(0);
+    showToast("Gecenin 35mm Reels videosu hazırlanıyor...", "info", 3200);
+
+    try {
+      const { blob, ext, mimeType } = await generateRecapReelsVideo({
+        capsule,
+        photos: imagePhotos,
+        onProgress: (pct) => setReelsProgress(pct),
+      });
+
+      const fileName = `${sanitizeFilename(capsule.title)}-reels.${ext}`;
+      const file = new File([blob], fileName, { type: mimeType });
+
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${capsule.title} — Gecenin Reels'i`,
+          });
+          showToast("Reels videosu hazır!", "success");
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof DOMException && shareErr.name === "AbortError") {
+            return;
+          }
+        }
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      showToast("Gecenin Reels videosu indirildi!", "success");
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Reels videosu oluşturulamadı.";
+      showToast(msg, "error");
+    } finally {
+      setIsExportingReels(false);
+      setReelsProgress(0);
     }
   }
 
@@ -1220,6 +1297,54 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     </span>
                   </div>
                 )}
+
+                {labStats.mostReacted && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGuestFilter("ALL");
+                      const idx = photos.findIndex(
+                        (p) => p.id === labStats.mostReacted?.photo.id
+                      );
+                      if (idx >= 0) setActiveIndex(idx);
+                    }}
+                    className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3 text-left transition hover:border-white/30 hover:bg-white/[0.1]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-900">
+                        {labStats.mostReacted.photo.mediaType === "video" ? (
+                          <video
+                            src={labStats.mostReacted.photo.url}
+                            muted
+                            playsInline
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={labStats.mostReacted.photo.url}
+                            alt="Gecenin en beğenilen karesi"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-widest text-zinc-400 uppercase">
+                          <Trophy className="h-3 w-3 text-white" />
+                          GECENİN EN BEĞENİLEN KARESİ
+                        </div>
+                        <div className="truncate text-sm font-semibold text-white">
+                          {labStats.mostReacted.photo.guestName}
+                          {labStats.mostReacted.photo.caption
+                            ? ` · "${labStats.mostReacted.photo.caption}"`
+                            : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-zinc-950">
+                      {labStats.mostReacted.total} tepki
+                    </span>
+                  </button>
+                )}
               </div>
             </section>
           )}
@@ -1254,6 +1379,24 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   >
                     <Instagram className="h-4 w-4 text-zinc-200" />
                     Story Kartı Oluştur (9:16)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportReelsVideo}
+                    disabled={isExportingReels}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
+                  >
+                    {isExportingReels ? (
+                      <>
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                        Reels Hazırlanıyor (%{reelsProgress})
+                      </>
+                    ) : (
+                      <>
+                        <Clapperboard className="h-4 w-4 text-zinc-200" />
+                        Gecenin Reels&apos;i (Video)
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"

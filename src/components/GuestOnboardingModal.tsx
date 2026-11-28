@@ -1,34 +1,72 @@
 "use client";
 
 import React, { useState } from "react";
-import { Aperture, ArrowRight, Film } from "lucide-react";
+import { Aperture, ArrowRight, Film, Lock } from "lucide-react";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 
 interface GuestOnboardingModalProps {
+  capsuleSlug: string;
   capsuleTitle: string;
   hostName: string;
   maxShots: number;
-  onSubmitName: (name: string) => void;
+  requiresPin: boolean;
+  onComplete: (name: string) => void;
 }
 
 export function GuestOnboardingModal({
+  capsuleSlug,
   capsuleTitle,
   hostName,
   maxShots,
-  onSubmitName,
+  requiresPin,
+  onComplete,
 }: GuestOnboardingModalProps) {
   const [name, setName] = useState("");
+  const [pin, setPin] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = name.trim();
     if (!cleaned) {
       setError("Devam etmek için bir isim veya takma ad yaz.");
       return;
     }
+
+    if (requiresPin) {
+      const cleanPin = pin.replace(/\D/g, "").slice(0, 4);
+      if (cleanPin.length !== 4) {
+        setError("Bu kapsül şifreli. 4 haneli giriş kodunu yaz.");
+        return;
+      }
+
+      setIsVerifying(true);
+      setError(null);
+      try {
+        const res = await fetch(
+          `/api/capsules/${encodeURIComponent(capsuleSlug)}/verify-pin`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pin: cleanPin }),
+          }
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Şifre hatalı.");
+          return;
+        }
+      } catch {
+        setError("Bağlantı hatası. Tekrar dene.");
+        return;
+      } finally {
+        setIsVerifying(false);
+      }
+    }
+
     setError(null);
-    onSubmitName(cleaned);
+    onComplete(cleaned);
   }
 
   return (
@@ -75,20 +113,47 @@ export function GuestOnboardingModal({
               placeholder="Örn: Zeynep, Mert..."
               className="w-full rounded-2xl border border-white/[0.12] bg-black/50 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
             />
-            {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
           </div>
+
+          {requiresPin && (
+            <div>
+              <label
+                htmlFor="capsule-pin-input"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
+              >
+                <Lock className="h-3.5 w-3.5 text-zinc-400" />
+                4 Haneli Kapsül Şifresi
+              </label>
+              <input
+                id="capsule-pin-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={pin}
+                onChange={(e) => {
+                  setPin(e.target.value.replace(/\D/g, "").slice(0, 4));
+                  if (error) setError(null);
+                }}
+                placeholder="••••"
+                className="w-full rounded-2xl border border-white/[0.12] bg-black/50 px-4 py-3 text-center font-mono text-lg font-semibold tracking-[0.4em] text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
+              />
+            </div>
+          )}
+
+          {error && <p className="text-xs text-rose-400">{error}</p>}
 
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition active:scale-[0.98] hover:bg-zinc-200"
+            disabled={isVerifying}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-60"
           >
-            Kamerayı Aç
+            {isVerifying ? "Doğrulanıyor..." : "Kamerayı Aç"}
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
 
         <p className="mt-4 text-center text-[11px] text-zinc-500">
-          Hesap gerekmez · Çektiğin fotoğraflar yıkanana kadar gizli kalır
+          Hesap gerekmez · Çektiğin anılar yıkanana kadar zarfta bekler
         </p>
       </div>
     </div>

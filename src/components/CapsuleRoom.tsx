@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
 import {
+  getHostToken,
   getSavedGuestForCapsule,
+  isCapsulePinUnlocked,
+  markCapsulePinUnlocked,
   rememberCapsule,
   saveGuestForCapsule,
 } from "@/lib/guest";
@@ -23,12 +26,13 @@ export function CapsuleRoom({
 }: CapsuleRoomProps) {
   const { showToast } = useToast();
 
-  // Keep server clock offset so countdown stays accurate regardless of local device clock drift
+  const [capsule, setCapsule] = useState<CapsuleRecord>(initialCapsule);
+
   const clockOffsetMsRef = useRef<number>(
     new Date(initialServerNow).getTime() - Date.now()
   );
 
-  const revealTimeMs = new Date(initialCapsule.reveal_at).getTime();
+  const revealTimeMs = new Date(capsule.reveal_at).getTime();
 
   const computeRemainingMs = useCallback(() => {
     const syncedNow = Date.now() + clockOffsetMsRef.current;
@@ -43,28 +47,34 @@ export function CapsuleRoom({
   );
 
   const [guest, setGuest] = useState<GuestIdentity | null>(null);
+  const [hostToken, setHostToken] = useState<string | null>(null);
+  const [pinUnlocked, setPinUnlocked] = useState<boolean>(
+    !initialCapsule.has_pin
+  );
   const [guestLoaded, setGuestLoaded] = useState(false);
   const [shotsUsed, setShotsUsed] = useState<number>(0);
 
-  // Load saved guest identity & remember this capsule in device history
+  // Load saved guest identity, host token, PIN state & remember capsule in device history
   useEffect(() => {
-    const saved = getSavedGuestForCapsule(initialCapsule.slug);
-    setGuest(saved);
-    setGuestLoaded(true);
-    rememberCapsule({
-      slug: initialCapsule.slug,
-      title: initialCapsule.title,
-      revealAt: initialCapsule.reveal_at,
-      createdBy: initialCapsule.created_by,
-    });
-  }, [
-    initialCapsule.slug,
-    initialCapsule.title,
-    initialCapsule.reveal_at,
-    initialCapsule.created_by,
-  ]);
+    const saved = getSavedGuestForCapsule(capsule.slug);
+    const savedHost = getHostToken(capsule.slug);
+    const unlocked =
+      !capsule.has_pin || Boolean(savedHost) || isCapsulePinUnlocked(capsule.slug);
 
-  // Sync guest's exact shot count & server clock from API whenever guest identity is known
+    setGuest(saved);
+    setHostToken(savedHost);
+    setPinUnlocked(unlocked);
+    setGuestLoaded(true);
+
+    rememberCapsule({
+      slug: capsule.slug,
+      title: capsule.title,
+      revealAt: capsule.reveal_at,
+      createdBy: capsule.created_by,
+    });
+  }, [capsule.slug, capsule.title, capsule.reveal_at, capsule.created_by, capsule.has_pin]);
+
+  // Sync guest's exact shot count & server clock from API
   useEffect(() => {
     if (!guest || isRevealed) return;
     let cancelled = false;
@@ -73,7 +83,7 @@ export function CapsuleRoom({
       try {
         const res = await fetch(
           `/api/capsules/${encodeURIComponent(
-            initialCapsule.slug
+            capsule.slug
           )}?guestId=${encodeURIComponent(guest!.guestId)}`,
           { cache: "no-store" }
         );
@@ -85,6 +95,9 @@ export function CapsuleRoom({
           clockOffsetMsRef.current =
             new Date(data.serverNow).getTime() - Date.now();
         }
+        if (data.capsule?.reveal_at && data.capsule.reveal_at !== capsule.reveal_at) {
+          setCapsule(data.capsule as CapsuleRecord);
+        }
         if (typeof data.guestShotsUsed === "number") {
           setShotsUsed(data.guestShotsUsed);
         }
@@ -93,7 +106,7 @@ export function CapsuleRoom({
           setIsRevealed(true);
         }
       } catch {
-        // Non-fatal; camera remains usable and server enforces on upload
+        // Non-fatal
       }
     }
 
@@ -101,7 +114,7 @@ export function CapsuleRoom({
     return () => {
       cancelled = true;
     };
-  }, [guest, initialCapsule.slug, isRevealed]);
+  }, [guest, capsule.slug, capsule.reveal_at, isRevealed]);
 
   // Live 1-second countdown ticker with automatic transition to Gallery Mode at zero
   useEffect(() => {
@@ -121,30 +134,55 @@ export function CapsuleRoom({
     return () => clearInterval(interval);
   }, [isRevealed, computeRemainingMs, showToast]);
 
-  // View 3: Revealed Gallery State
-  if (isRevealed) {
-    return <RevealedGallery capsule={initialCapsule} />;
-  }
-
-  // Wait for localStorage check before rendering modal/camera
+  // Wait for localStorage check before rendering
   if (!guestLoaded) {
     return (
-      <div className="flex h-dvh w-full items-center justify-center bg-[#0A0A0A]">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-amber-400" />
+      <div className="flex h-dvh w-full items-center justify-center bg-[#060607]">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white" />
       </div>
     );
   }
 
-  // View 2: Disposable Camera Room (with zero-friction guest onboarding modal if needed)
+  // If capsule is PIN-protected and user hasn't unlocked it yet (even after reveal!)
+  if (capsule.has_pin && !pinUnlocked) {
+    return (
+      <GuestOnboardingModal
+        capsuleSlug={capsule.slug}
+        capsuleTitle={capsule.title}
+        hostName={capsule.created_by}
+        maxShots={capsule.max_shots}
+        requiresPin={true}
+        onComplete={(chosenName) => {
+          markCapsulePinUnlocked(capsule.slug);
+          setPinUnlocked(true);
+          const saved = saveGuestForCapsule(capsule.slug, chosenName);
+          setGuest(saved);
+        }}
+      />
+    );
+  }
+
+  // View 3: Revealed Gallery State
+  if (isRevealed) {
+    return <RevealedGallery capsule={capsule} />;
+  }
+
+  // View 2: Disposable Camera Room
   return (
     <>
       {!guest && (
         <GuestOnboardingModal
-          capsuleTitle={initialCapsule.title}
-          hostName={initialCapsule.created_by}
-          maxShots={initialCapsule.max_shots}
-          onSubmitName={(chosenName) => {
-            const saved = saveGuestForCapsule(initialCapsule.slug, chosenName);
+          capsuleSlug={capsule.slug}
+          capsuleTitle={capsule.title}
+          hostName={capsule.created_by}
+          maxShots={capsule.max_shots}
+          requiresPin={Boolean(capsule.has_pin && !pinUnlocked)}
+          onComplete={(chosenName) => {
+            if (capsule.has_pin) {
+              markCapsulePinUnlocked(capsule.slug);
+              setPinUnlocked(true);
+            }
+            const saved = saveGuestForCapsule(capsule.slug, chosenName);
             setGuest(saved);
           }}
         />
@@ -152,11 +190,26 @@ export function CapsuleRoom({
 
       {guest && (
         <CameraViewfinder
-          capsule={initialCapsule}
+          capsule={capsule}
           guest={guest}
+          hostToken={hostToken}
           shotsUsed={shotsUsed}
           remainingMs={remainingMs}
           onShotRecorded={(newShotsUsed) => setShotsUsed(newShotsUsed)}
+          onCapsuleUpdated={(updatedCapsule, serverNow) => {
+            clockOffsetMsRef.current =
+              new Date(serverNow).getTime() - Date.now();
+            setCapsule(updatedCapsule);
+            const nextRem = Math.max(
+              0,
+              new Date(updatedCapsule.reveal_at).getTime() -
+                new Date(serverNow).getTime()
+            );
+            setRemainingMs(nextRem);
+            if (nextRem <= 0) {
+              setIsRevealed(true);
+            }
+          }}
           onRevealReached={() => {
             setRemainingMs(0);
             setIsRevealed(true);

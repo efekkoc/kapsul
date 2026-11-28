@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomBytes } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { generateSlug } from "@/lib/slug";
 import { isSupabaseConfigured, localCreateCapsule } from "@/lib/local-store";
@@ -24,6 +25,15 @@ export async function POST(request: Request) {
     const maxShots = Number(body.maxShots);
     const revealAtRaw =
       typeof body.revealAt === "string" ? body.revealAt : "";
+    const rawPin = typeof body.pinCode === "string" ? body.pinCode.trim() : "";
+    const pinCode = rawPin.length > 0 ? rawPin : null;
+
+    if (pinCode !== null && !/^[0-9]{4}$/.test(pinCode)) {
+      return NextResponse.json(
+        { error: "Kapsül şifresi 4 haneli rakam olmalıdır." },
+        { status: 400 }
+      );
+    }
 
     if (title.length < 1 || title.length > 80) {
       return NextResponse.json(
@@ -73,14 +83,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const hostToken = randomBytes(24).toString("hex");
+
     if (!isSupabaseConfigured()) {
       const capsule = await localCreateCapsule({
         title,
         createdBy,
         maxShots,
         revealAtIso: revealAtDate.toISOString(),
+        pinCode,
+        hostToken,
       });
-      return NextResponse.json({ capsule }, { status: 201 });
+      return NextResponse.json({ capsule, hostToken }, { status: 201 });
     }
 
     const supabase = getSupabaseAdmin();
@@ -95,12 +109,20 @@ export async function POST(request: Request) {
           max_shots: maxShots,
           reveal_at: revealAtDate.toISOString(),
           created_by: createdBy,
+          pin_code: pinCode,
+          host_token: hostToken,
         })
-        .select("*")
+        .select("id, slug, title, max_shots, reveal_at, created_by, created_at")
         .single();
 
       if (!error && data) {
-        return NextResponse.json({ capsule: data }, { status: 201 });
+        return NextResponse.json(
+          {
+            capsule: { ...data, has_pin: Boolean(pinCode) },
+            hostToken,
+          },
+          { status: 201 }
+        );
       }
 
       if (error?.code !== "23505") {

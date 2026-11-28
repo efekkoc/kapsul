@@ -11,12 +11,16 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  SlidersHorizontal,
+  Sparkles,
   Square,
   SwitchCamera,
   Video,
   Volume2,
   VolumeX,
   X,
+  Zap,
+  ZapOff,
 } from "lucide-react";
 import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
 import { formatCountdownTurkish, formatTurkishDateTime } from "@/lib/time";
@@ -32,9 +36,11 @@ import { useToast } from "@/components/Toast";
 interface CameraViewfinderProps {
   capsule: CapsuleRecord;
   guest: GuestIdentity;
+  hostToken?: string | null;
   shotsUsed: number;
   remainingMs: number;
   onShotRecorded: (newShotsUsed: number) => void;
+  onCapsuleUpdated?: (updatedCapsule: CapsuleRecord, serverNow: string) => void;
   onRevealReached: () => void;
 }
 
@@ -71,9 +77,11 @@ function pickSupportedVideoMime(): "video/mp4" | "video/webm" | null {
 export function CameraViewfinder({
   capsule,
   guest,
+  hostToken,
   shotsUsed,
   remainingMs,
   onShotRecorded,
+  onCapsuleUpdated,
   onRevealReached,
 }: CameraViewfinderProps) {
   const { showToast } = useToast();
@@ -110,6 +118,10 @@ export function CameraViewfinder({
     null
   );
   const [flashKey, setFlashKey] = useState<number>(0);
+  const [flashEnabled, setFlashEnabled] = useState<boolean>(false);
+  const [selfieFlashActive, setSelfieFlashActive] = useState<boolean>(false);
+  const [showHostModal, setShowHostModal] = useState<boolean>(false);
+  const [hostActionLoading, setHostActionLoading] = useState<boolean>(false);
   const [filmStock, setFilmStock] = useState<FilmStockId>("kodak_gold");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
@@ -289,6 +301,58 @@ export function CameraViewfinder({
 
   function handlePinchEnd() {
     pinchStartDistRef.current = null;
+  }
+
+  // Apply rear LED torch when flash is toggled on rear camera
+  useEffect(() => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (!track || facingMode !== "environment") return;
+    try {
+      const caps = track.getCapabilities?.() as { torch?: boolean } | undefined;
+      if (caps?.torch) {
+        track
+          .applyConstraints({
+            advanced: [{ torch: flashEnabled } as MediaTrackConstraintSet],
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Torch not supported on this device
+    }
+  }, [flashEnabled, facingMode, cameraReady]);
+
+  async function handleHostAction(action: "reveal_now" | "extend_2h") {
+    if (!hostToken || hostActionLoading) return;
+    setHostActionLoading(true);
+    try {
+      const res = await fetch(
+        `/api/capsules/${encodeURIComponent(capsule.slug)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hostToken, action }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "İşlem gerçekleştirilemedi.", "error");
+        return;
+      }
+      setShowHostModal(false);
+      if (data.capsule && data.serverNow) {
+        onCapsuleUpdated?.(data.capsule as CapsuleRecord, data.serverNow);
+      }
+      if (action === "reveal_now") {
+        showToast("Film şimdi yıkanıyor!", "success");
+        onRevealReached();
+      } else {
+        showToast("Yıkanma süresi +2 saat uzatıldı!", "success");
+      }
+    } catch {
+      showToast("Bağlantı hatası.", "error");
+    } finally {
+      setHostActionLoading(false);
+    }
   }
 
   function scheduleZoomWheelClose() {
@@ -480,6 +544,13 @@ export function CameraViewfinder({
     }
 
     setIsProcessingFrame(true);
+
+    // Front-camera night selfie flash: illuminate screen briefly before grabbing frame
+    if (flashEnabled && facingMode === "user") {
+      setSelfieFlashActive(true);
+      await new Promise((r) => setTimeout(r, 240));
+    }
+
     setFlashKey((k) => k + 1);
     if (soundEnabled) {
       playDisposableShutterSound();
@@ -514,6 +585,7 @@ export function CameraViewfinder({
         err instanceof Error ? err.message : "Fotoğraf işlenemedi.";
       showToast(message, "error");
     } finally {
+      setSelfieFlashActive(false);
       setIsProcessingFrame(false);
     }
   }
@@ -811,6 +883,11 @@ export function CameraViewfinder({
           </div>
         )}
 
+        {/* Front-camera warm screen selfie flash */}
+        {selfieFlashActive && (
+          <div className="pointer-events-none fixed inset-0 z-50 bg-[#FFF9EB]" />
+        )}
+
         {/* White shutter flash overlay */}
         {flashKey > 0 && (
           <div
@@ -1015,9 +1092,41 @@ export function CameraViewfinder({
             </div>
 
             <div className="pointer-events-auto flex items-center gap-1.5">
-              <div className="rounded-full border border-white/20 bg-black/55 px-3 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
-                Poz: {shotsRemaining}/{capsule.max_shots}
+              <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
+                {shotsRemaining}/{capsule.max_shots}
               </div>
+              {!isOutOfShots && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlashEnabled((f) => {
+                      const next = !f;
+                      showToast(
+                        next
+                          ? facingMode === "user"
+                            ? "Ön ekran flaşı açık"
+                            : "Gece flaşı açık"
+                          : "Flaş kapalı",
+                        "info",
+                        1500
+                      );
+                      return next;
+                    });
+                  }}
+                  aria-label={flashEnabled ? "Flaşı kapat" : "Flaşı aç"}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
+                    flashEnabled
+                      ? "border-white bg-white text-zinc-950"
+                      : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
+                  }`}
+                >
+                  {flashEnabled ? (
+                    <Zap className="h-3.5 w-3.5 fill-zinc-950" />
+                  ) : (
+                    <ZapOff className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSoundEnabled((s) => !s)}
@@ -1030,6 +1139,16 @@ export function CameraViewfinder({
                   <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
                 )}
               </button>
+              {hostToken && (
+                <button
+                  type="button"
+                  onClick={() => setShowHostModal(true)}
+                  aria-label="Ev sahibi kontrolleri"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white backdrop-blur-xl transition active:scale-90 hover:bg-white/25"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowQrModal(true)}
@@ -1181,6 +1300,62 @@ export function CameraViewfinder({
           </div>
         </div>
       </footer>
+
+      {/* Host-Only Early Reveal / Extend +2h Modal */}
+      {showHostModal && hostToken && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !hostActionLoading && setShowHostModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-5 backdrop-blur-xl"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-xs rounded-[28px] border border-white/15 bg-zinc-950/95 p-6 text-center shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowHostModal(false)}
+              aria-label="Kapat"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.08]">
+              <SlidersHorizontal className="h-5 w-5 text-white" />
+            </div>
+            <h2 className="text-base font-semibold text-white">
+              Ev Sahibi Kontrolü
+            </h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              Sadece sen bu kapsülün yıkanma saatini değiştirebilirsin.
+            </p>
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={hostActionLoading}
+                onClick={() => handleHostAction("reveal_now")}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-zinc-950 transition active:scale-95 hover:bg-zinc-200 disabled:opacity-60"
+              >
+                <Sparkles className="h-4 w-4" />
+                Filmi Şimdi Yıka
+              </button>
+
+              <button
+                type="button"
+                disabled={hostActionLoading}
+                onClick={() => handleHostAction("extend_2h")}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 text-sm font-semibold text-white transition active:scale-95 hover:bg-white/[0.12] disabled:opacity-60"
+              >
+                <Clock className="h-4 w-4" />
+                Süreyi +2 Saat Uzat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Quick Party QR Code Modal */}
       {showQrModal && (

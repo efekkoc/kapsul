@@ -14,13 +14,24 @@ async function fetchCapsuleBySlug(slug: string): Promise<CapsuleRecord | null> {
   }
 
   if (!isSupabaseConfigured()) {
-    return localGetCapsuleBySlug(cleanSlug);
+    const local = await localGetCapsuleBySlug(cleanSlug);
+    if (!local) return null;
+    return {
+      id: local.id,
+      slug: local.slug,
+      title: local.title,
+      max_shots: local.max_shots,
+      reveal_at: local.reveal_at,
+      created_by: local.created_by,
+      created_at: local.created_at,
+      has_pin: Boolean(local.pin_code),
+    };
   }
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("capsules")
-    .select("*")
+    .select("id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code")
     .eq("slug", cleanSlug)
     .maybeSingle();
 
@@ -28,7 +39,16 @@ async function fetchCapsuleBySlug(slug: string): Promise<CapsuleRecord | null> {
     return null;
   }
 
-  return data as CapsuleRecord;
+  return {
+    id: data.id,
+    slug: data.slug,
+    title: data.title,
+    max_shots: data.max_shots,
+    reveal_at: data.reveal_at,
+    created_by: data.created_by,
+    created_at: data.created_at,
+    has_pin: Boolean(data.pin_code),
+  };
 }
 
 export async function generateMetadata({
