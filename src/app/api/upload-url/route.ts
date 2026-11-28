@@ -22,9 +22,9 @@ const ALLOWED_TYPES = new Set([
 ]);
 const ALLOWED_FILMS = new Set([
   "kodak_gold",
+  "portra_400",
   "ilford_bw",
   "cinestill_800t",
-  "fisheye",
   "warm_leak",
   "super8_video",
 ]);

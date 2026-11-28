@@ -27,7 +27,11 @@ import type {
   RevealedPhoto,
 } from "@/lib/types";
 import { formatTurkishDateTime, formatTurkishTime } from "@/lib/time";
-import { generateStoryRecapBlob } from "@/lib/story-export";
+import {
+  generateStoryRecapBlob,
+  STORY_TEMPLATES,
+  type StoryTemplateId,
+} from "@/lib/story-export";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 
@@ -174,6 +178,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [isSavingAllToPhotos, setIsSavingAllToPhotos] = useState(false);
   const [showStoryPicker, setShowStoryPicker] = useState(false);
   const [selectedStoryIds, setSelectedStoryIds] = useState<string[]>([]);
+  const [storyTemplate, setStoryTemplate] =
+    useState<StoryTemplateId>("polaroid");
 
   const loadGallery = useCallback(async (retryCount = 0) => {
     setLoading(true);
@@ -433,7 +439,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       showToast("Story kartı için en az bir fotoğraf gerekli.", "info");
       return;
     }
-    setSelectedStoryIds(imagePhotos.slice(0, 4).map((p) => p.id));
+    setSelectedStoryIds(imagePhotos.slice(0, 6).map((p) => p.id));
     setShowStoryPicker(true);
   }
 
@@ -442,8 +448,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       if (prev.includes(photoId)) {
         return prev.filter((id) => id !== photoId);
       }
-      if (prev.length >= 4) {
-        showToast("En fazla 4 fotoğraf seçebilirsin.", "info", 1800);
+      if (prev.length >= 6) {
+        showToast("En fazla 6 fotoğraf seçebilirsin.", "info", 1800);
         return prev;
       }
       return [...prev, photoId];
@@ -468,6 +474,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         photos: chosen,
         totalPhotos: photos.length,
         participantCount: gallery?.participantCount ?? 1,
+        template: storyTemplate,
       });
 
       const fileName = `${sanitizeFilename(capsule.title)}-story.jpg`;
@@ -985,10 +992,10 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  Story Kartı İçin Seç
+                  Story Kartı Oluştur
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  En fazla 4 fotoğraf seç ({selectedStoryIds.length}/4 seçili)
+                  1 ile 6 fotoğraf seç ({selectedStoryIds.length}/6 seçili)
                 </p>
               </div>
               <button
@@ -999,6 +1006,34 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               >
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            {/* 3 Story Template Style Switcher */}
+            <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1">
+              {STORY_TEMPLATES.map((tpl) => {
+                const active = storyTemplate === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setStoryTemplate(tpl.id)}
+                    className={`rounded-xl px-2 py-2 text-center transition ${
+                      active
+                        ? "bg-white text-zinc-950 shadow-sm"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{tpl.label}</div>
+                    <div
+                      className={`mt-0.5 text-[9px] ${
+                        active ? "text-zinc-600" : "text-zinc-500"
+                      }`}
+                    >
+                      {tpl.desc}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="mt-4 grid flex-1 grid-cols-3 gap-2 overflow-y-auto pr-0.5">

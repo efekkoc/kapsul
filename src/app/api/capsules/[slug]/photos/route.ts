@@ -17,7 +17,8 @@ function extractFilmLabelFromKey(r2Key: string): string {
   if (r2Key.includes("__super8_video.") || /\.(mp4|webm)$/.test(r2Key)) {
     return "SUPER 8 · VİDEO";
   }
-  if (r2Key.includes("__fisheye.")) return "BALIK GÖZÜ 16MM";
+  if (r2Key.includes("__portra_400.")) return "KODAK PORTRA 400";
+  if (r2Key.includes("__fisheye.")) return "35MM FİLM";
   if (r2Key.includes("__warm_leak.")) return "35MM IŞIK SIZINTISI";
   if (r2Key.includes("__ilford_bw.")) return "ILFORD HP5 B&W";
   if (r2Key.includes("__cinestill_800t.")) return "CINESTILL 800T";

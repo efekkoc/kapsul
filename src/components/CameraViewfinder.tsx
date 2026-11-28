@@ -679,17 +679,6 @@ export function CameraViewfinder({
           />
         )}
 
-        {/* Live Fisheye circular lens preview mask */}
-        {!isOutOfShots &&
-          cameraReady &&
-          captureMode === "photo" &&
-          filmStock === "fisheye" && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(0,0,0,0.65)_72%,rgba(0,0,0,0.96)_92%)]"
-            />
-          )}
-
         {/* Live Warm Light Leak preview tint */}
         {!isOutOfShots &&
           cameraReady &&
