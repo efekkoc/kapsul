@@ -9,6 +9,19 @@ export const runtime = "nodejs";
 
 const ALLOWED_EMOJIS = new Set(["❤️", "🔥", "😂"]);
 
+function sanitizeReactionCounts(
+  raw: Record<string, unknown> | null | undefined
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  if (!raw) return counts;
+  for (const [k, v] of Object.entries(raw)) {
+    if (k !== "_byGuest" && typeof v === "number" && v > 0) {
+      counts[k] = v;
+    }
+  }
+  return counts;
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -34,13 +47,24 @@ export async function PATCH(
     const guestId =
       typeof body.guestId === "string" ? body.guestId.trim() : undefined;
     const caption =
-      typeof body.caption === "string" ? body.caption.trim().slice(0, 80) : undefined;
+      typeof body.caption === "string"
+        ? body.caption.trim().slice(0, 80)
+        : undefined;
     const reactionEmoji =
-      typeof body.reactionEmoji === "string" ? body.reactionEmoji.trim() : undefined;
+      typeof body.reactionEmoji === "string"
+        ? body.reactionEmoji.trim()
+        : undefined;
 
     if (reactionEmoji && !ALLOWED_EMOJIS.has(reactionEmoji)) {
       return NextResponse.json(
         { error: "Desteklenmeyen tepki." },
+        { status: 400 }
+      );
+    }
+
+    if (reactionEmoji && (!guestId || guestId.length < 8)) {
+      return NextResponse.json(
+        { error: "Tepki için oturum kimliği gerekli." },
         { status: 400 }
       );
     }
@@ -66,11 +90,7 @@ export async function PATCH(
             { status: 404 }
           );
         }
-        return NextResponse.json({
-          id: updated.id,
-          caption: updated.caption ?? null,
-          reactions: updated.reactions ?? {},
-        });
+        return NextResponse.json(updated);
       } catch (err) {
         if (err instanceof Error && err.message === "FORBIDDEN_CAPTION") {
           return NextResponse.json(
@@ -96,7 +116,6 @@ export async function PATCH(
       );
     }
 
-    // Verify capsule is already revealed
     const { data: capsule } = await supabase
       .from("capsules")
       .select("reveal_at")
@@ -112,7 +131,7 @@ export async function PATCH(
 
     const updates: {
       caption?: string | null;
-      reactions?: Record<string, number>;
+      reactions?: Record<string, unknown>;
     } = {};
 
     if (caption !== undefined) {
@@ -125,12 +144,27 @@ export async function PATCH(
       updates.caption = caption.length > 0 ? caption : null;
     }
 
-    if (reactionEmoji) {
-      const currentReactions =
-        (photo.reactions as Record<string, number> | null) ?? {};
+    const rawReactions =
+      (photo.reactions as Record<string, unknown> | null) ?? {};
+    const byGuest: Record<string, string[]> =
+      rawReactions._byGuest && typeof rawReactions._byGuest === "object"
+        ? { ...(rawReactions._byGuest as Record<string, string[]>) }
+        : {};
+    const counts = sanitizeReactionCounts(rawReactions);
+
+    if (reactionEmoji && guestId) {
+      const mine = new Set(byGuest[guestId] ?? []);
+      if (mine.has(reactionEmoji)) {
+        mine.delete(reactionEmoji);
+        counts[reactionEmoji] = Math.max(0, (counts[reactionEmoji] ?? 1) - 1);
+      } else {
+        mine.add(reactionEmoji);
+        counts[reactionEmoji] = (counts[reactionEmoji] ?? 0) + 1;
+      }
+      byGuest[guestId] = Array.from(mine);
       updates.reactions = {
-        ...currentReactions,
-        [reactionEmoji]: (currentReactions[reactionEmoji] ?? 0) + 1,
+        ...counts,
+        _byGuest: byGuest,
       };
     }
 
@@ -149,10 +183,16 @@ export async function PATCH(
       );
     }
 
+    const finalRaw =
+      (updated.reactions as Record<string, unknown> | null) ?? {};
+    const finalByGuest =
+      (finalRaw._byGuest as Record<string, string[]> | undefined) ?? {};
+
     return NextResponse.json({
       id: updated.id,
       caption: updated.caption ?? null,
-      reactions: (updated.reactions as Record<string, number> | null) ?? {},
+      reactions: sanitizeReactionCounts(finalRaw),
+      myReactions: guestId ? finalByGuest[guestId] ?? [] : [],
     });
   } catch (err) {
     console.error("PATCH /api/photos/[id] error:", err);

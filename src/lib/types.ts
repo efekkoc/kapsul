@@ -37,6 +37,7 @@ export interface RevealedPhoto {
   filmLabel?: string;
   caption?: string | null;
   reactions?: Record<string, number>;
+  myReactions?: string[];
   createdAt: string;
 }
 

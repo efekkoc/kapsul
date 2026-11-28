@@ -185,7 +185,12 @@ export async function localUpdatePhotoMeta(input: {
   guestId?: string;
   caption?: string;
   reactionEmoji?: string;
-}): Promise<PhotoRecord | null> {
+}): Promise<{
+  id: string;
+  caption: string | null;
+  reactions: Record<string, number>;
+  myReactions: string[];
+} | null> {
   const db = await readDb();
   const photo = db.photos.find((p) => p.id === input.photoId);
   if (!photo) return null;
@@ -197,14 +202,45 @@ export async function localUpdatePhotoMeta(input: {
     photo.caption = input.caption.trim().slice(0, 80) || null;
   }
 
-  if (input.reactionEmoji) {
-    const reactions = { ...(photo.reactions ?? {}) };
-    reactions[input.reactionEmoji] = (reactions[input.reactionEmoji] ?? 0) + 1;
-    photo.reactions = reactions;
+  const raw = (photo.reactions ?? {}) as Record<string, unknown>;
+  const byGuest: Record<string, string[]> =
+    raw._byGuest && typeof raw._byGuest === "object"
+      ? { ...(raw._byGuest as Record<string, string[]>) }
+      : {};
+
+  const counts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (k !== "_byGuest" && typeof v === "number") {
+      counts[k] = v;
+    }
+  }
+
+  if (input.reactionEmoji && input.guestId) {
+    const mine = new Set(byGuest[input.guestId] ?? []);
+    if (mine.has(input.reactionEmoji)) {
+      mine.delete(input.reactionEmoji);
+      counts[input.reactionEmoji] = Math.max(
+        0,
+        (counts[input.reactionEmoji] ?? 1) - 1
+      );
+    } else {
+      mine.add(input.reactionEmoji);
+      counts[input.reactionEmoji] = (counts[input.reactionEmoji] ?? 0) + 1;
+    }
+    byGuest[input.guestId] = Array.from(mine);
+    photo.reactions = {
+      ...counts,
+      _byGuest: byGuest,
+    } as unknown as Record<string, number>;
   }
 
   await writeDb(db);
-  return photo;
+  return {
+    id: photo.id,
+    caption: photo.caption ?? null,
+    reactions: counts,
+    myReactions: input.guestId ? byGuest[input.guestId] ?? [] : [],
+  };
 }
 
 export async function localSaveUploadBytes(

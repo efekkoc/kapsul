@@ -265,15 +265,18 @@ export async function generateStoryRecapBlob(params: {
   } = params;
   const W = 1080;
   const H = 1920;
+  // Render at crisp 1440×2560 (4/3x supersampled 2K QHD) + lossless PNG for razor-sharp typography & photos
+  const RENDER_SCALE = 4 / 3;
 
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = Math.round(W * RENDER_SCALE);
+  canvas.height = Math.round(H * RENDER_SCALE);
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Story kartı oluşturulamadı.");
   }
 
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
@@ -519,8 +522,7 @@ export async function generateStoryRecapBlob(params: {
         if (blob) resolve(blob);
         else reject(new Error("Story görseli oluşturulamadı."));
       },
-      "image/jpeg",
-      0.96
+      "image/png"
     );
   });
 }

@@ -182,6 +182,11 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [selectedStoryIds, setSelectedStoryIds] = useState<string[]>([]);
   const [storyTemplate, setStoryTemplate] =
     useState<StoryTemplateId>("polaroid");
+  const [storyPreview, setStoryPreview] = useState<{
+    url: string;
+    blob: Blob;
+  } | null>(null);
+  const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
 
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
   const [myGuestId, setMyGuestId] = useState<string>("");
@@ -195,34 +200,38 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     setMyGuestId(getOrCreateGuestId());
   }, []);
 
-  const loadGallery = useCallback(async (retryCount = 0) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/capsules/${encodeURIComponent(capsule.slug)}/photos`,
-        { cache: "no-store" }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        // Handle sub-second clock skew right when countdown hits 00:00
-        if (res.status === 403 && retryCount < 3) {
-          setTimeout(() => {
-            loadGallery(retryCount + 1);
-          }, 1100);
+  const loadGallery = useCallback(
+    async (retryCount = 0) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const gid = getOrCreateGuestId();
+        const qs = gid ? `?guestId=${encodeURIComponent(gid)}` : "";
+        const res = await fetch(
+          `/api/capsules/${encodeURIComponent(capsule.slug)}/photos${qs}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 403 && retryCount < 3) {
+            setTimeout(() => {
+              loadGallery(retryCount + 1);
+            }, 1100);
+            return;
+          }
+          setError(data.error || "Fotoğraflar yüklenemedi.");
+          setLoading(false);
           return;
         }
-        setError(data.error || "Fotoğraflar yüklenemedi.");
+        setGallery(data as RevealedGalleryResponse);
         setLoading(false);
-        return;
+      } catch {
+        setError("Galeriye bağlanırken bir hata oluştu.");
+        setLoading(false);
       }
-      setGallery(data as RevealedGalleryResponse);
-      setLoading(false);
-    } catch {
-      setError("Galeriye bağlanırken bir hata oluştu.");
-      setLoading(false);
-    }
-  }, [capsule.slug]);
+    },
+    [capsule.slug]
+  );
 
   useEffect(() => {
     loadGallery();
@@ -310,16 +319,30 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   }, [activeIndex, filteredPhotos.length]);
 
   async function handleReact(photoId: string, emoji: string) {
-    // Optimistic increment
+    const gid = myGuestId || getOrCreateGuestId();
+    if (!gid) return;
+
+    // Optimistic toggle (add if not yet reacted, remove if already reacted)
     setGallery((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         photos: prev.photos.map((p) => {
           if (p.id !== photoId) return p;
+          const mine = new Set(p.myReactions ?? []);
           const nextReactions = { ...(p.reactions ?? {}) };
-          nextReactions[emoji] = (nextReactions[emoji] ?? 0) + 1;
-          return { ...p, reactions: nextReactions };
+          if (mine.has(emoji)) {
+            mine.delete(emoji);
+            nextReactions[emoji] = Math.max(0, (nextReactions[emoji] ?? 1) - 1);
+          } else {
+            mine.add(emoji);
+            nextReactions[emoji] = (nextReactions[emoji] ?? 0) + 1;
+          }
+          return {
+            ...p,
+            reactions: nextReactions,
+            myReactions: Array.from(mine),
+          };
         }),
       };
     });
@@ -328,7 +351,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reactionEmoji: emoji }),
+        body: JSON.stringify({ guestId: gid, reactionEmoji: emoji }),
       });
       if (res.ok) {
         const updated = await res.json();
@@ -337,7 +360,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           return {
             ...prev,
             photos: prev.photos.map((p) =>
-              p.id === photoId ? { ...p, reactions: updated.reactions } : p
+              p.id === photoId
+                ? {
+                    ...p,
+                    reactions: updated.reactions,
+                    myReactions: updated.myReactions,
+                  }
+                : p
             ),
           };
         });
@@ -545,12 +574,20 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     }
   }
 
+  function clearStoryPreview() {
+    setStoryPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }
+
   function openStoryPicker() {
     const imagePhotos = photos.filter((p) => p.mediaType !== "video");
     if (imagePhotos.length === 0) {
       showToast("Story kartı için en az bir fotoğraf gerekli.", "info");
       return;
     }
+    clearStoryPreview();
     setSelectedStoryIds(imagePhotos.slice(0, 6).map((p) => p.id));
     setShowStoryPicker(true);
   }
@@ -568,8 +605,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     });
   }
 
-  async function handleExportStoryCard() {
-    if (isExportingStory) return;
+  async function buildStoryPreview(templateOverride?: StoryTemplateId) {
+    if (isGeneratingPreview) return;
     const chosen = selectedStoryIds
       .map((id) => photos.find((p) => p.id === id))
       .filter((p): p is RevealedPhoto => Boolean(p && p.mediaType !== "video"));
@@ -579,20 +616,36 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       return;
     }
 
-    setIsExportingStory(true);
+    const activeTpl = templateOverride ?? storyTemplate;
+    setIsGeneratingPreview(true);
     try {
       const blob = await generateStoryRecapBlob({
         capsule,
         photos: chosen,
         totalPhotos: photos.length,
         participantCount: gallery?.participantCount ?? 1,
-        template: storyTemplate,
+        template: activeTpl,
       });
+      const url = URL.createObjectURL(blob);
+      setStoryPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { url, blob };
+      });
+    } catch {
+      showToast("Önizleme oluşturulamadı.", "error");
+    } finally {
+      setIsGeneratingPreview(false);
+    }
+  }
 
-      const fileName = `${sanitizeFilename(capsule.title)}-story.jpg`;
-      const file = new File([blob], fileName, { type: "image/jpeg" });
-
-      setShowStoryPicker(false);
+  async function handleSaveStoryPreview() {
+    if (!storyPreview || isExportingStory) return;
+    setIsExportingStory(true);
+    try {
+      const fileName = `${sanitizeFilename(capsule.title)}-story.png`;
+      const file = new File([storyPreview.blob], fileName, {
+        type: "image/png",
+      });
 
       if (
         typeof navigator !== "undefined" &&
@@ -605,6 +658,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             title: `${capsule.title} — Kapsül`,
           });
           showToast("Story kartı hazır!", "success");
+          clearStoryPreview();
+          setShowStoryPicker(false);
           return;
         } catch (shareErr) {
           if (shareErr instanceof DOMException && shareErr.name === "AbortError") {
@@ -613,17 +668,17 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         }
       }
 
-      const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
-      anchor.href = objectUrl;
+      anchor.href = storyPreview.url;
       anchor.download = fileName;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
-      showToast("9:16 Story kartı indirildi!", "success");
+      showToast("2K Story kartı indirildi!", "success");
+      clearStoryPreview();
+      setShowStoryPicker(false);
     } catch {
-      showToast("Story kartı oluşturulamadı.", "error");
+      showToast("Story kartı kaydedilemedi.", "error");
     } finally {
       setIsExportingStory(false);
     }
@@ -1019,15 +1074,21 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                         <div className="flex items-center gap-1">
                           {(["❤️", "🔥", "😂"] as const).map((emoji) => {
                             const count = photo.reactions?.[emoji] ?? 0;
+                            const reactedByMe = Boolean(
+                              photo.myReactions?.includes(emoji)
+                            );
                             return (
                               <button
                                 key={emoji}
                                 type="button"
                                 onClick={() => handleReact(photo.id, emoji)}
+                                aria-pressed={reactedByMe}
                                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition active:scale-90 ${
-                                  count > 0
-                                    ? "bg-zinc-900/10 text-zinc-900"
-                                    : "text-zinc-500 hover:bg-zinc-900/5"
+                                  reactedByMe
+                                    ? "bg-zinc-900 text-white shadow-sm"
+                                    : count > 0
+                                      ? "bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/15"
+                                      : "text-zinc-500 hover:bg-zinc-900/5"
                                 }`}
                               >
                                 <span>{emoji}</span>
@@ -1210,30 +1271,40 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         </main>
       </div>
 
-      {/* Story Photo Picker Modal (User chooses 1–4 photos) */}
+      {/* Story Photo Picker & Live 9:16 Preview Modal */}
       {showStoryPicker && (
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => !isExportingStory && setShowStoryPicker(false)}
-          className="fixed inset-0 z-[65] flex items-end justify-center bg-black/82 p-4 backdrop-blur-xl sm:items-center"
+          onClick={() => {
+            if (!isExportingStory && !isGeneratingPreview) {
+              clearStoryPreview();
+              setShowStoryPicker(false);
+            }
+          }}
+          className="fixed inset-0 z-[65] flex items-end justify-center bg-black/85 p-4 backdrop-blur-xl sm:items-center"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
+            className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  Story Kartı Oluştur
+                  {storyPreview ? "Story Önizlemesi" : "Story Kartı Oluştur"}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  1 ile 6 fotoğraf seç ({selectedStoryIds.length}/6 seçili)
+                  {storyPreview
+                    ? "Şablonu anında değiştirebilir veya kaydedebilirsin"
+                    : `1 ile 6 fotoğraf seç (${selectedStoryIds.length}/6 seçili)`}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowStoryPicker(false)}
+                onClick={() => {
+                  clearStoryPreview();
+                  setShowStoryPicker(false);
+                }}
                 aria-label="Kapat"
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
               >
@@ -1249,7 +1320,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   <button
                     key={tpl.id}
                     type="button"
-                    onClick={() => setStoryTemplate(tpl.id)}
+                    disabled={isGeneratingPreview}
+                    onClick={() => {
+                      setStoryTemplate(tpl.id);
+                      if (storyPreview) {
+                        buildStoryPreview(tpl.id);
+                      }
+                    }}
                     className={`rounded-xl px-2 py-2 text-center transition ${
                       active
                         ? "bg-white text-zinc-950 shadow-sm"
@@ -1269,60 +1346,103 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               })}
             </div>
 
-            <div className="mt-4 grid flex-1 grid-cols-3 gap-2 overflow-y-auto pr-0.5">
-              {photos
-                .filter((p) => p.mediaType !== "video")
-                .map((photo) => {
-                  const selIdx = selectedStoryIds.indexOf(photo.id);
-                  const isSelected = selIdx !== -1;
-                  return (
-                    <button
-                      key={photo.id}
-                      type="button"
-                      onClick={() => toggleStoryPhoto(photo.id)}
-                      className={`relative aspect-square overflow-hidden rounded-xl border-2 transition ${
-                        isSelected
-                          ? "border-white ring-2 ring-white/30"
-                          : "border-white/10 opacity-65 hover:opacity-100"
-                      }`}
-                    >
-                      <img
-                        src={photo.url}
-                        alt={photo.guestName}
-                        className="h-full w-full object-cover"
-                      />
-                      <span
-                        className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                          isSelected
-                            ? "bg-white text-zinc-950 shadow"
-                            : "border border-white/40 bg-black/50 text-transparent"
-                        }`}
-                      >
-                        {isSelected ? selIdx + 1 : ""}
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
+            {/* STEP 2: LIVE 9:16 PREVIEW */}
+            {storyPreview ? (
+              <>
+                <div className="relative mt-4 flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/60 p-2">
+                  <img
+                    src={storyPreview.url}
+                    alt="Story kartı önizlemesi"
+                    className={`max-h-[52dvh] w-auto rounded-xl object-contain shadow-2xl transition-opacity ${
+                      isGeneratingPreview ? "opacity-40" : "opacity-100"
+                    }`}
+                  />
+                  {isGeneratingPreview && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+                    </div>
+                  )}
+                </div>
 
-            <button
-              type="button"
-              onClick={handleExportStoryCard}
-              disabled={isExportingStory || selectedStoryIds.length === 0}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-50"
-            >
-              {isExportingStory ? (
-                <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
-                  Story Hazırlanıyor...
-                </>
-              ) : (
-                <>
-                  <Instagram className="h-4 w-4" />
-                  Story Kartını Oluştur ({selectedStoryIds.length} Fotoğraf)
-                </>
-              )}
-            </button>
+                <div className="mt-4 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isExportingStory || isGeneratingPreview}
+                    onClick={() => clearStoryPreview()}
+                    className="flex-1 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/[0.12] disabled:opacity-50"
+                  >
+                    Fotoğrafları Değiştir
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExportingStory || isGeneratingPreview}
+                    onClick={handleSaveStoryPreview}
+                    className="flex flex-[1.4] items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-50"
+                  >
+                    <Download className="h-4 w-4" />
+                    {isExportingStory ? "Kaydediliyor..." : "Kaydet / Paylaş"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              /* STEP 1: PHOTO PICKER GRID */
+              <>
+                <div className="mt-4 grid flex-1 grid-cols-3 gap-2 overflow-y-auto pr-0.5">
+                  {photos
+                    .filter((p) => p.mediaType !== "video")
+                    .map((photo) => {
+                      const selIdx = selectedStoryIds.indexOf(photo.id);
+                      const isSelected = selIdx !== -1;
+                      return (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={() => toggleStoryPhoto(photo.id)}
+                          className={`relative aspect-square overflow-hidden rounded-xl border-2 transition ${
+                            isSelected
+                              ? "border-white ring-2 ring-white/30"
+                              : "border-white/10 opacity-65 hover:opacity-100"
+                          }`}
+                        >
+                          <img
+                            src={photo.url}
+                            alt={photo.guestName}
+                            className="h-full w-full object-cover"
+                          />
+                          <span
+                            className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                              isSelected
+                                ? "bg-white text-zinc-950 shadow"
+                                : "border border-white/40 bg-black/50 text-transparent"
+                            }`}
+                          >
+                            {isSelected ? selIdx + 1 : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => buildStoryPreview()}
+                  disabled={isGeneratingPreview || selectedStoryIds.length === 0}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-50"
+                >
+                  {isGeneratingPreview ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
+                      Önizleme Hazırlanıyor...
+                    </>
+                  ) : (
+                    <>
+                      <Instagram className="h-4 w-4" />
+                      Önizle ({selectedStoryIds.length} Fotoğraf)
+                    </>
+                  )}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

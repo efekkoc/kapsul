@@ -26,8 +26,21 @@ function extractFilmLabelFromKey(r2Key: string): string {
   return "35MM FİLM";
 }
 
+function extractPublicReactionCounts(
+  raw: Record<string, unknown> | null | undefined
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (k !== "_byGuest" && typeof v === "number" && v > 0) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
@@ -121,6 +134,9 @@ export async function GET(
       records = (photos ?? []) as PhotoRecord[];
     }
 
+    const { searchParams } = new URL(request.url);
+    const guestId = searchParams.get("guestId")?.trim() || null;
+
     const uniqueGuests = new Set(records.map((p) => p.guest_id));
     const useR2 = isR2Configured();
     const useSupabaseStorage = !useR2 && isSupabaseConfigured();
@@ -137,6 +153,11 @@ export async function GET(
             : `/api/local-storage/${photo.r2_key}`;
 
         const isVideo = /\.(mp4|webm)$/.test(photo.r2_key);
+        const rawReactions =
+          (photo.reactions as Record<string, unknown> | null) ?? {};
+        const byGuest =
+          (rawReactions._byGuest as Record<string, string[]> | undefined) ?? {};
+
         return {
           id: photo.id,
           guestId: photo.guest_id,
@@ -145,7 +166,8 @@ export async function GET(
           mediaType: isVideo ? "video" : "image",
           filmLabel: extractFilmLabelFromKey(photo.r2_key),
           caption: photo.caption ?? null,
-          reactions: (photo.reactions as Record<string, number> | null) ?? {},
+          reactions: extractPublicReactionCounts(rawReactions),
+          myReactions: guestId ? byGuest[guestId] ?? [] : [],
           createdAt: photo.created_at,
         };
       })
