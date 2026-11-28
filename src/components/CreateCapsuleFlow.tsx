@@ -745,15 +745,15 @@ export function CreateCapsuleFlow() {
                     setEnablePin((prev) => !prev);
                     if (enablePin) setPinCode("");
                   }}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                  className={`flex h-6 w-11 shrink-0 items-center rounded-full p-1 transition-colors ${
                     enablePin ? "bg-white" : "bg-white/15"
                   }`}
                 >
                   <span
-                    className={`block h-4 w-4 translate-y-1 rounded-full transition ${
+                    className={`block h-4 w-4 rounded-full transition-transform ${
                       enablePin
-                        ? "translate-x-6 bg-zinc-950"
-                        : "translate-x-1 bg-zinc-300"
+                        ? "translate-x-5 bg-zinc-950"
+                        : "translate-x-0 bg-zinc-300"
                     }`}
                   />
                 </button>
