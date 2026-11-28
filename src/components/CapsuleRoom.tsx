@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
 import {
   getSavedGuestForCapsule,
+  rememberCapsule,
   saveGuestForCapsule,
 } from "@/lib/guest";
 import { GuestOnboardingModal } from "@/components/GuestOnboardingModal";
@@ -45,12 +46,23 @@ export function CapsuleRoom({
   const [guestLoaded, setGuestLoaded] = useState(false);
   const [shotsUsed, setShotsUsed] = useState<number>(0);
 
-  // Load saved guest identity from localStorage on mount
+  // Load saved guest identity & remember this capsule in device history
   useEffect(() => {
     const saved = getSavedGuestForCapsule(initialCapsule.slug);
     setGuest(saved);
     setGuestLoaded(true);
-  }, [initialCapsule.slug]);
+    rememberCapsule({
+      slug: initialCapsule.slug,
+      title: initialCapsule.title,
+      revealAt: initialCapsule.reveal_at,
+      createdBy: initialCapsule.created_by,
+    });
+  }, [
+    initialCapsule.slug,
+    initialCapsule.title,
+    initialCapsule.reveal_at,
+    initialCapsule.created_by,
+  ]);
 
   // Sync guest's exact shot count & server clock from API whenever guest identity is known
   useEffect(() => {

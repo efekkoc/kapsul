@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Aperture,
@@ -12,6 +13,7 @@ import {
   Clock,
   Copy,
   Film,
+  History,
   MessageCircle,
   Minus,
   Plus,
@@ -19,15 +21,20 @@ import {
   User,
   CalendarClock,
   ArrowLeft,
+  X,
 } from "lucide-react";
-import type { CapsuleRecord } from "@/lib/types";
+import type { CapsuleRecord, RecentCapsuleEntry } from "@/lib/types";
 import {
   computePresetRevealDate,
   formatTurkishDateTime,
   toDateTimeLocalValue,
   type RevealPresetId,
 } from "@/lib/time";
-import { saveGuestForCapsule } from "@/lib/guest";
+import {
+  getRecentCapsules,
+  rememberCapsule,
+  saveGuestForCapsule,
+} from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
@@ -59,6 +66,12 @@ export function CreateCapsuleFlow() {
     null
   );
   const [copied, setCopied] = useState(false);
+  const [recentCapsules, setRecentCapsules] = useState<RecentCapsuleEntry[]>([]);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+
+  useEffect(() => {
+    setRecentCapsules(getRecentCapsules());
+  }, [createdCapsule]);
 
   const shareUrl = useMemo(() => {
     if (!createdCapsule) return "";
@@ -168,6 +181,12 @@ export function CreateCapsuleFlow() {
 
       const capsule = payload.capsule as CapsuleRecord;
       saveGuestForCapsule(capsule.slug, cleanHost);
+      rememberCapsule({
+        slug: capsule.slug,
+        title: capsule.title,
+        revealAt: capsule.reveal_at,
+        createdBy: capsule.created_by,
+      });
       setCreatedCapsule(capsule);
       showToast("Kapsül hazır! Arkadaşlarını davet et.", "success");
     } catch {
@@ -366,9 +385,21 @@ export function CreateCapsuleFlow() {
               Kapsül
             </span>
           </div>
-          <span className="rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 font-mono text-[10px] tracking-widest text-zinc-300 backdrop-blur-xl">
-            35MM DİJİTAL
-          </span>
+          <div className="flex items-center gap-2">
+            {recentCapsules.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHistoryModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
+              >
+                <History className="h-3.5 w-3.5" />
+                Kapsüllerim ({recentCapsules.length})
+              </button>
+            )}
+            <span className="rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 font-mono text-[10px] tracking-widest text-zinc-300 backdrop-blur-xl">
+              35MM
+            </span>
+          </div>
         </header>
 
         {/* Main frosted glass form card */}
@@ -686,6 +717,72 @@ export function CreateCapsuleFlow() {
           Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt
         </footer>
       </div>
+
+      {/* Kapsüllerim (Device History Modal) */}
+      {showHistoryModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowHistoryModal(false)}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-4 backdrop-blur-xl sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[76dvh] w-full max-w-sm flex-col rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Kapsüllerim
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Bu cihazdan katıldığın son kapsüller
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistoryModal(false)}
+                aria-label="Kapat"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 overflow-y-auto pr-0.5">
+              {recentCapsules.map((item) => {
+                const revealed = Date.now() >= new Date(item.revealAt).getTime();
+                return (
+                  <Link
+                    key={item.slug}
+                    href={`/c/${item.slug}`}
+                    onClick={() => setShowHistoryModal(false)}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 transition hover:border-white/25 hover:bg-white/[0.08]"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-white">
+                        {item.title}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-zinc-400">
+                        {item.createdBy} · {formatTurkishDateTime(item.revealAt)}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold ${
+                        revealed
+                          ? "bg-white text-zinc-950"
+                          : "border border-white/15 bg-black/50 text-zinc-300"
+                      }`}
+                    >
+                      {revealed ? "YIKANDI" : "KİLİTLİ"}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
-import type { GuestIdentity } from "./types";
+import type { GuestIdentity, RecentCapsuleEntry } from "./types";
 
 const GLOBAL_GUEST_ID_KEY = "kapsul_guest_id_v1";
+const RECENT_CAPSULES_KEY = "kapsul_recent_capsules_v1";
 
 function capsuleGuestNameKey(slug: string): string {
   return `kapsul_guest_name_${slug}`;
@@ -73,4 +74,44 @@ export function saveGuestForCapsule(slug: string, name: string): GuestIdentity {
     guestId,
     guestName: cleaned,
   };
+}
+
+/**
+ * Reads the list of recently created or joined capsules saved on this device.
+ */
+export function getRecentCapsules(): RecentCapsuleEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_CAPSULES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentCapsuleEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Records a capsule into this device's "Kapsüllerim" history (max 15 items).
+ */
+export function rememberCapsule(entry: {
+  slug: string;
+  title: string;
+  revealAt: string;
+  createdBy: string;
+}): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = getRecentCapsules().filter((c) => c.slug !== entry.slug);
+    const updated: RecentCapsuleEntry[] = [
+      {
+        ...entry,
+        visitedAt: new Date().toISOString(),
+      },
+      ...current,
+    ].slice(0, 15);
+    window.localStorage.setItem(RECENT_CAPSULES_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota errors
+  }
 }

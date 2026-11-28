@@ -14,6 +14,8 @@ export interface PhotoRecord {
   guest_id: string;
   guest_name: string;
   r2_key: string;
+  caption?: string | null;
+  reactions?: Record<string, number> | null;
   created_at: string;
 }
 
@@ -33,7 +35,17 @@ export interface RevealedPhoto {
   url: string;
   mediaType?: "image" | "video";
   filmLabel?: string;
+  caption?: string | null;
+  reactions?: Record<string, number>;
   createdAt: string;
+}
+
+export interface RecentCapsuleEntry {
+  slug: string;
+  title: string;
+  revealAt: string;
+  createdBy: string;
+  visitedAt: string;
 }
 
 export interface RevealedGalleryResponse {

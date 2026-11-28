@@ -16,6 +16,7 @@ import {
   FolderArchive,
   Instagram,
   PartyPopper,
+  Pencil,
   RefreshCw,
   Sparkles,
   Users,
@@ -32,6 +33,7 @@ import {
   STORY_TEMPLATES,
   type StoryTemplateId,
 } from "@/lib/story-export";
+import { getOrCreateGuestId } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 
@@ -181,6 +183,18 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [storyTemplate, setStoryTemplate] =
     useState<StoryTemplateId>("polaroid");
 
+  const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
+  const [myGuestId, setMyGuestId] = useState<string>("");
+  const [editingCaptionPhotoId, setEditingCaptionPhotoId] = useState<
+    string | null
+  >(null);
+  const [captionDraft, setCaptionDraft] = useState<string>("");
+  const [savingCaption, setSavingCaption] = useState(false);
+
+  useEffect(() => {
+    setMyGuestId(getOrCreateGuestId());
+  }, []);
+
   const loadGallery = useCallback(async (retryCount = 0) => {
     setLoading(true);
     setError(null);
@@ -215,8 +229,30 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   }, [loadGallery]);
 
   const photos = useMemo(() => gallery?.photos ?? [], [gallery]);
+
+  // Unique participants list for filter pills
+  const guestFilters = useMemo(() => {
+    const map = new Map<string, { guestId: string; name: string; count: number }>();
+    for (const p of photos) {
+      const existing = map.get(p.guestId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(p.guestId, { guestId: p.guestId, name: p.guestName, count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [photos]);
+
+  const filteredPhotos = useMemo(() => {
+    if (selectedGuestFilter === "ALL") return photos;
+    return photos.filter((p) => p.guestId === selectedGuestFilter);
+  }, [photos, selectedGuestFilter]);
+
   const activePhoto: RevealedPhoto | null =
-    activeIndex !== null && photos[activeIndex] ? photos[activeIndex] : null;
+    activeIndex !== null && filteredPhotos[activeIndex]
+      ? filteredPhotos[activeIndex]
+      : null;
 
   // Compute fun lab report stats (Top Photographer MVP, first/last shot times)
   const labStats = useMemo(() => {
@@ -259,17 +295,93 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         setActiveIndex(null);
       } else if (e.key === "ArrowRight") {
         setActiveIndex((prev) =>
-          prev === null ? null : (prev + 1) % photos.length
+          prev === null ? null : (prev + 1) % filteredPhotos.length
         );
       } else if (e.key === "ArrowLeft") {
         setActiveIndex((prev) =>
-          prev === null ? null : (prev - 1 + photos.length) % photos.length
+          prev === null
+            ? null
+            : (prev - 1 + filteredPhotos.length) % filteredPhotos.length
         );
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeIndex, photos.length]);
+  }, [activeIndex, filteredPhotos.length]);
+
+  async function handleReact(photoId: string, emoji: string) {
+    // Optimistic increment
+    setGallery((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        photos: prev.photos.map((p) => {
+          if (p.id !== photoId) return p;
+          const nextReactions = { ...(p.reactions ?? {}) };
+          nextReactions[emoji] = (nextReactions[emoji] ?? 0) + 1;
+          return { ...p, reactions: nextReactions };
+        }),
+      };
+    });
+
+    try {
+      const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reactionEmoji: emoji }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setGallery((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            photos: prev.photos.map((p) =>
+              p.id === photoId ? { ...p, reactions: updated.reactions } : p
+            ),
+          };
+        });
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleSaveCaption(photoId: string) {
+    if (savingCaption) return;
+    setSavingCaption(true);
+    try {
+      const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guestId: myGuestId,
+          caption: captionDraft.trim(),
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        showToast(payload.error || "Not kaydedilemedi.", "error");
+        return;
+      }
+
+      setGallery((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          photos: prev.photos.map((p) =>
+            p.id === photoId ? { ...p, caption: payload.caption } : p
+          ),
+        };
+      });
+      setEditingCaptionPhotoId(null);
+      showToast("Anı notu kaydedildi!", "success", 2000);
+    } catch {
+      showToast("Bağlantı hatası.", "error");
+    } finally {
+      setSavingCaption(false);
+    }
+  }
 
   function handleOpenEnvelope() {
     setEnvelopeOpened(true);
@@ -738,14 +850,57 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           )}
 
           {/* ============================================================
+              GUEST FILTER PILLS (Tümü · Efe (5) · Atahan (4))
+             ============================================================ */}
+          {envelopeOpened && !loading && !error && guestFilters.length > 1 && (
+            <div className="mb-8 flex items-center gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedGuestFilter("ALL");
+                  setActiveIndex(null);
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  selectedGuestFilter === "ALL"
+                    ? "bg-white text-zinc-950 shadow-sm"
+                    : "border border-white/12 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:text-white"
+                }`}
+              >
+                Tümü ({photos.length})
+              </button>
+              {guestFilters.map((g) => {
+                const active = selectedGuestFilter === g.guestId;
+                return (
+                  <button
+                    key={g.guestId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGuestFilter(g.guestId);
+                      setActiveIndex(null);
+                    }}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "bg-white text-zinc-950 shadow-sm"
+                        : "border border-white/12 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:text-white"
+                    }`}
+                  >
+                    {g.name} ({g.count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ============================================================
               POLAROID SCRAPBOOK TABLE (TILTED TAPED PRINTS)
              ============================================================ */}
-          {envelopeOpened && !loading && !error && photos.length > 0 && (
+          {envelopeOpened && !loading && !error && filteredPhotos.length > 0 && (
             <section className="grid grid-cols-1 gap-9 sm:grid-cols-2 lg:grid-cols-3">
-              {photos.map((photo, index) => {
+              {filteredPhotos.map((photo, index) => {
                 const tiltClass = POLAROID_TILTS[index % POLAROID_TILTS.length];
                 const tapeClass = TAPE_TILTS[index % TAPE_TILTS.length];
                 const frameNumber = String(index + 1).padStart(2, "0");
+                const isMine = Boolean(myGuestId && photo.guestId === myGuestId);
 
                 return (
                   <article
@@ -778,45 +933,49 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     </button>
 
                     {/* Physical Polaroid Paper Print */}
-                    <button
-                      type="button"
-                      onClick={() => setActiveIndex(index)}
-                      className="block w-full rounded-[6px] bg-[#F6F4EF] p-3 pb-5 text-left text-zinc-900 shadow-[0_24px_60px_rgba(0,0,0,0.72)] ring-1 ring-black/15 transition focus:outline-none focus:ring-2 focus:ring-white"
-                    >
-                      {/* Photo / Video frame */}
-                      <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
-                        {photo.mediaType === "video" ? (
-                          <video
-                            src={photo.url}
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
-                            className="aspect-[4/3] w-full object-cover"
-                          />
-                        ) : (
-                          <img
-                            src={photo.url}
-                            alt={`${photo.guestName} tarafından çekilen fotoğraf`}
-                            decoding="async"
-                            className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
-                          />
-                        )}
-                        <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
-                          {photo.mediaType === "video"
-                            ? `VİDEO #${frameNumber}`
-                            : `EXP #${frameNumber}`}
-                        </span>
-                      </div>
+                    <div className="block w-full rounded-[6px] bg-[#F6F4EF] p-3 pb-4 text-left text-zinc-900 shadow-[0_24px_60px_rgba(0,0,0,0.72)] ring-1 ring-black/15">
+                      <button
+                        type="button"
+                        onClick={() => setActiveIndex(index)}
+                        className="block w-full text-left focus:outline-none"
+                      >
+                        {/* Photo / Video frame */}
+                        <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
+                          {photo.mediaType === "video" ? (
+                            <video
+                              src={photo.url}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              className="aspect-[4/3] w-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={photo.url}
+                              alt={`${photo.guestName} tarafından çekilen fotoğraf`}
+                              decoding="async"
+                              className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+                            />
+                          )}
+                          <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
+                            {photo.mediaType === "video"
+                              ? `VİDEO #${frameNumber}`
+                              : `EXP #${frameNumber}`}
+                          </span>
+                        </div>
+                      </button>
 
                       {/* Wide Polaroid caption area */}
-                      <div className="mt-4 flex items-end justify-between gap-2 px-1">
+                      <div className="mt-3.5 flex items-end justify-between gap-2 px-1">
                         <div className="min-w-0">
                           <div className="truncate font-serif text-lg italic leading-tight text-zinc-900">
-                            {photo.guestName}&apos;in objektifinden
+                            {photo.caption
+                              ? `"${photo.caption}"`
+                              : `${photo.guestName}'in objektifinden`}
                           </div>
                           <div className="mt-0.5 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                            {photo.filmLabel || "35MM FİLM"} · {capsule.title}
+                            {photo.guestName} · {photo.filmLabel || "35MM FİLM"}
                           </div>
                         </div>
 
@@ -826,7 +985,81 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                           </span>
                         </div>
                       </div>
-                    </button>
+
+                      {/* Inline Caption Editor (only for photo's author) */}
+                      {editingCaptionPhotoId === photo.id && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleSaveCaption(photo.id);
+                          }}
+                          className="mt-2.5 flex items-center gap-1.5 px-0.5"
+                        >
+                          <input
+                            type="text"
+                            maxLength={80}
+                            autoFocus
+                            value={captionDraft}
+                            onChange={(e) => setCaptionDraft(e.target.value)}
+                            placeholder="Kısa bir anı notu yaz..."
+                            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingCaption}
+                            className="rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-700 disabled:opacity-50"
+                          >
+                            Kaydet
+                          </button>
+                        </form>
+                      )}
+
+                      {/* Emoji Reactions + Optional Author Note Button */}
+                      <div className="mt-3 flex items-center justify-between border-t border-zinc-200/80 px-0.5 pt-2.5">
+                        <div className="flex items-center gap-1">
+                          {(["❤️", "🔥", "😂"] as const).map((emoji) => {
+                            const count = photo.reactions?.[emoji] ?? 0;
+                            return (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => handleReact(photo.id, emoji)}
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition active:scale-90 ${
+                                  count > 0
+                                    ? "bg-zinc-900/10 text-zinc-900"
+                                    : "text-zinc-500 hover:bg-zinc-900/5"
+                                }`}
+                              >
+                                <span>{emoji}</span>
+                                {count > 0 && (
+                                  <span className="font-mono text-[10px] font-semibold">
+                                    {count}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {isMine && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingCaptionPhotoId === photo.id) {
+                                setEditingCaptionPhotoId(null);
+                              } else {
+                                setCaptionDraft(photo.caption ?? "");
+                                setEditingCaptionPhotoId(photo.id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-zinc-500 transition hover:bg-zinc-900/5 hover:text-zinc-900"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            {photo.caption ? "Düzenle" : "Not Ekle"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </article>
                 );
               })}
@@ -1113,7 +1346,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   {activePhoto.guestName}
                 </span>
                 <span className="font-mono text-xs text-zinc-500">
-                  {activeIndex + 1} / {photos.length}
+                  {activeIndex + 1} / {filteredPhotos.length}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-zinc-400">
@@ -1145,12 +1378,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           </div>
 
           <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-8">
-            {photos.length > 1 && (
+            {filteredPhotos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
                   setActiveIndex(
-                    (activeIndex - 1 + photos.length) % photos.length
+                    (activeIndex - 1 + filteredPhotos.length) %
+                      filteredPhotos.length
                   )
                 }
                 aria-label="Önceki fotoğraf"
@@ -1179,7 +1413,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               )}
               <div className="mt-3.5 flex items-center justify-between px-1">
                 <span className="font-serif text-lg italic text-zinc-900">
-                  {activePhoto.guestName}&apos;in objektifinden
+                  {activePhoto.caption
+                    ? `"${activePhoto.caption}"`
+                    : `${activePhoto.guestName}'in objektifinden`}
                 </span>
                 <span className="font-mono text-xs text-zinc-500">
                   EXP #{String(activeIndex + 1).padStart(2, "0")} ·{" "}
@@ -1188,11 +1424,11 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               </div>
             </div>
 
-            {photos.length > 1 && (
+            {filteredPhotos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
-                  setActiveIndex((activeIndex + 1) % photos.length)
+                  setActiveIndex((activeIndex + 1) % filteredPhotos.length)
                 }
                 aria-label="Sonraki fotoğraf"
                 className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:border-white/35 sm:right-6"

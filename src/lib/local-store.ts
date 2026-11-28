@@ -180,6 +180,33 @@ export async function localListPhotos(
     );
 }
 
+export async function localUpdatePhotoMeta(input: {
+  photoId: string;
+  guestId?: string;
+  caption?: string;
+  reactionEmoji?: string;
+}): Promise<PhotoRecord | null> {
+  const db = await readDb();
+  const photo = db.photos.find((p) => p.id === input.photoId);
+  if (!photo) return null;
+
+  if (typeof input.caption === "string") {
+    if (!input.guestId || photo.guest_id !== input.guestId) {
+      throw new Error("FORBIDDEN_CAPTION");
+    }
+    photo.caption = input.caption.trim().slice(0, 80) || null;
+  }
+
+  if (input.reactionEmoji) {
+    const reactions = { ...(photo.reactions ?? {}) };
+    reactions[input.reactionEmoji] = (reactions[input.reactionEmoji] ?? 0) + 1;
+    photo.reactions = reactions;
+  }
+
+  await writeDb(db);
+  return photo;
+}
+
 export async function localSaveUploadBytes(
   r2Key: string,
   bytes: Buffer

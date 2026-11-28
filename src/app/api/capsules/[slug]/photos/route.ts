@@ -144,6 +144,8 @@ export async function GET(
           url,
           mediaType: isVideo ? "video" : "image",
           filmLabel: extractFilmLabelFromKey(photo.r2_key),
+          caption: photo.caption ?? null,
+          reactions: (photo.reactions as Record<string, number> | null) ?? {},
           createdAt: photo.created_at,
         };
       })
