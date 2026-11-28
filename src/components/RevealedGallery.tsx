@@ -164,6 +164,8 @@ function launchEditorialConfetti(canvas: HTMLCanvasElement | null) {
 export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const { showToast } = useToast();
   const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reactionQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const reactionSeqRef = useRef<Map<string, number>>(new Map());
 
   const [gallery, setGallery] = useState<RevealedGalleryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -335,11 +337,11 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeIndex, filteredPhotos.length]);
 
-  async function handleReact(photoId: string, emoji: string) {
+  function handleReact(photoId: string, emoji: string) {
     const gid = myGuestId || getOrCreateGuestId();
     if (!gid) return;
 
-    // Optimistic toggle (add if not yet reacted, remove if already reacted)
+    // 1. Instant optimistic toggle (0ms feedback)
     setGallery((prev) => {
       if (!prev) return prev;
       return {
@@ -364,33 +366,41 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       };
     });
 
-    try {
-      const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ guestId: gid, reactionEmoji: emoji }),
-      });
-      if (res.ok) {
-        const updated = await res.json();
-        setGallery((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            photos: prev.photos.map((p) =>
-              p.id === photoId
-                ? {
-                    ...p,
-                    reactions: updated.reactions,
-                    myReactions: updated.myReactions,
-                  }
-                : p
-            ),
-          };
+    // 2. Serialize PATCH requests per photo so rapid taps (❤️ -> 🔥 -> 😂) never overwrite each other
+    const nextSeq = (reactionSeqRef.current.get(photoId) ?? 0) + 1;
+    reactionSeqRef.current.set(photoId, nextSeq);
+
+    const prevChain = reactionQueueRef.current.get(photoId) ?? Promise.resolve();
+    const nextChain = prevChain.then(async () => {
+      try {
+        const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ guestId: gid, reactionEmoji: emoji }),
         });
+        if (res.ok && reactionSeqRef.current.get(photoId) === nextSeq) {
+          const updated = await res.json();
+          setGallery((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              photos: prev.photos.map((p) =>
+                p.id === photoId
+                  ? {
+                      ...p,
+                      reactions: updated.reactions,
+                      myReactions: updated.myReactions,
+                    }
+                  : p
+              ),
+            };
+          });
+        }
+      } catch {
+        // Non-fatal
       }
-    } catch {
-      // Non-fatal
-    }
+    });
+    reactionQueueRef.current.set(photoId, nextChain);
   }
 
   async function handleSaveCaption(photoId: string) {
@@ -1038,7 +1048,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   <article
                     key={photo.id}
                     style={{ animationDelay: `${Math.min(index * 70, 560)}ms` }}
-                    className={`animate-polaroid-in group relative ${tiltClass} transition-all duration-300 ease-out hover:z-20 hover:rotate-0 hover:scale-[1.03]`}
+                    className={`animate-polaroid-in group relative ${tiltClass} transition-all duration-300 ease-out sm:hover:z-20 sm:hover:rotate-0 sm:hover:scale-[1.03]`}
                   >
                     {/* Translucent matte masking tape strip at the top */}
                     <div
@@ -1148,7 +1158,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
                       {/* Emoji Reactions + Optional Author Note Button */}
                       <div className="mt-3 flex items-center justify-between border-t border-zinc-200/80 px-0.5 pt-2.5">
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           {(["❤️", "🔥", "😂"] as const).map((emoji) => {
                             const count = photo.reactions?.[emoji] ?? 0;
                             const reactedByMe = Boolean(
@@ -1160,17 +1170,19 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                                 type="button"
                                 onClick={() => handleReact(photo.id, emoji)}
                                 aria-pressed={reactedByMe}
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition active:scale-90 ${
+                                className={`inline-flex min-h-[34px] min-w-[42px] touch-manipulation items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium select-none transition active:scale-90 ${
                                   reactedByMe
                                     ? "bg-zinc-900 text-white shadow-sm"
                                     : count > 0
                                       ? "bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/15"
-                                      : "text-zinc-500 hover:bg-zinc-900/5"
+                                      : "bg-zinc-900/[0.04] text-zinc-600 hover:bg-zinc-900/10"
                                 }`}
                               >
-                                <span>{emoji}</span>
+                                <span className="text-sm leading-none">
+                                  {emoji}
+                                </span>
                                 {count > 0 && (
-                                  <span className="font-mono text-[10px] font-semibold">
+                                  <span className="font-mono text-[11px] font-semibold">
                                     {count}
                                   </span>
                                 )}
