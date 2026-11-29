@@ -2,10 +2,49 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+  "https://kapsulcam.com.tr";
+
 export const metadata: Metadata = {
-  title: "Kapsül — Tek Kullanımlık Dijital Film Kamerası",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Kapsül — Etkinlikler İçin Tek Kullanımlık Dijital Film Kamerası",
+    template: "%s | Kapsül",
+  },
   description:
-    "Arkadaşlarınla anı yakala, filmi kilitle, zamanı gelince hep birlikte yıka. Uygulama indirmeden, sıfır zahmetle.",
+    "Uygulama indirmeden, hesap açmadan tek linkle arkadaşlarınla 35mm analog fotoğraflar ve videolar çek, filmi kilitle, zamanı gelince hep birlikte yıka.",
+  keywords: [
+    "Kapsül",
+    "Kapsül kamera",
+    "tek kullanımlık dijital kamera",
+    "35mm analog kamera",
+    "etkinlik fotoğraf paylaşım",
+    "parti kamerası",
+    "düğün fotoğraf kapsülü",
+    "disposable camera web app",
+    "kapsulcam",
+  ],
+  authors: [{ name: "Efe Koç" }],
+  creator: "Kapsül",
+  openGraph: {
+    type: "website",
+    locale: "tr_TR",
+    url: SITE_URL,
+    siteName: "Kapsül",
+    title: "Kapsül — Anı Çek, Filmi Kilitle, Zamanı Gelince Yıka",
+    description:
+      "Uygulama yok, hesap yok. Tek linkle herkes katılsın; 35mm analog fotoğraflar belirlediğin saatte hep birlikte yıkansın.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kapsül — Tek Kullanımlık Dijital Film Kamerası",
+    description:
+      "Arkadaşlarınla anı yakala, filmi kilitle, zamanı gelince hep birlikte yıka.",
+  },
+  alternates: {
+    canonical: SITE_URL,
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -27,6 +66,24 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Kapsül",
+  alternateName: "Kapsül Cam",
+  url: SITE_URL,
+  applicationCategory: "PhotographyApplication",
+  operatingSystem: "iOS, Android, Web",
+  inLanguage: "tr-TR",
+  description:
+    "Etkinlikler ve buluşmalar için uygulama indirmeden çalışan tek kullanımlık 35mm dijital film kamerası.",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "TRY",
+  },
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -35,6 +92,10 @@ export default function RootLayout({
   return (
     <html lang="tr" className="dark">
       <body className="min-h-dvh bg-[#060607] font-sans text-zinc-50 antialiased selection:bg-white/20 selection:text-white">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
