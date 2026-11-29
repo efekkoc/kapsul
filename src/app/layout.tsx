@@ -4,7 +4,7 @@ import { ToastProvider } from "@/components/Toast";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-  "https://kapsulcam.com.tr";
+  "https://www.kapsulcam.com.tr";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
