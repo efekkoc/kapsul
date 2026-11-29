@@ -100,6 +100,7 @@ export function CameraViewfinder({
   const [facingMode, setFacingMode] = useState<"environment" | "user">(
     "environment"
   );
+  const [hasMultipleCameras, setHasMultipleCameras] = useState<boolean>(false);
   const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
   const [zoom, setZoom] = useState<number>(1);
   const [hwZoomActive, setHwZoomActive] = useState<boolean>(false);
@@ -210,6 +211,16 @@ export function CameraViewfinder({
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
           setCameraReady(true);
+        }
+
+        if (navigator.mediaDevices.enumerateDevices) {
+          navigator.mediaDevices
+            .enumerateDevices()
+            .then((devices) => {
+              const videoInputs = devices.filter((d) => d.kind === "videoinput");
+              setHasMultipleCameras(videoInputs.length > 1);
+            })
+            .catch(() => {});
         }
       } catch (err) {
         const name = err instanceof DOMException ? err.name : "";
@@ -1283,20 +1294,22 @@ export function CameraViewfinder({
           </button>
 
           <div className="flex w-24 justify-end">
-            <button
-              type="button"
-              onClick={handleToggleCamera}
-              disabled={
-                isOutOfShots ||
-                isProcessingFrame ||
-                isRecording ||
-                Boolean(pendingShot)
-              }
-              aria-label="Kamerayı çevir"
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <SwitchCamera className="h-5 w-5" />
-            </button>
+            {hasMultipleCameras && (
+              <button
+                type="button"
+                onClick={handleToggleCamera}
+                disabled={
+                  isOutOfShots ||
+                  isProcessingFrame ||
+                  isRecording ||
+                  Boolean(pendingShot)
+                }
+                aria-label="Kamerayı çevir"
+                className="flex h-12 w-12 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <SwitchCamera className="h-5 w-5" />
+              </button>
+            )}
           </div>
         </div>
       </footer>
