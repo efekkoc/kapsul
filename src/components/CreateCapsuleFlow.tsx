@@ -42,6 +42,10 @@ import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
 import { PwaInstallGuide } from "@/components/PwaInstallGuide";
+import {
+  LanguageSwitchButton,
+  useLanguage,
+} from "@/components/LanguageProvider";
 import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 const SHOT_OPTIONS = [5, 10, 15, 20] as const;
@@ -56,6 +60,8 @@ const REVEAL_PRESETS: { id: RevealPresetId; label: string }[] = [
 export function CreateCapsuleFlow() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { lang } = useLanguage();
+  const isEn = lang === "en";
 
   const [title, setTitle] = useState("");
   const [hostName, setHostName] = useState("");
@@ -445,6 +451,7 @@ export function CreateCapsuleFlow() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitchButton />
             <PwaInstallGuide />
             {recentCapsules.length > 0 && (
               <button
@@ -453,7 +460,9 @@ export function CreateCapsuleFlow() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
               >
                 <History className="h-3.5 w-3.5" />
-                Kapsüllerim ({recentCapsules.length})
+                {isEn
+                  ? `Capsules (${recentCapsules.length})`
+                  : `Kapsüllerim (${recentCapsules.length})`}
               </button>
             )}
           </div>
@@ -463,14 +472,15 @@ export function CreateCapsuleFlow() {
         <main className="my-auto py-6">
           <div className="mb-6">
             <h1 className="text-[30px] font-semibold leading-[1.12] tracking-tight text-white">
-              Anı çek, filmi kilitle,
+              {isEn ? "Snap the moment, lock the roll," : "Anı çek, filmi kilitle,"}
               <span className="block bg-gradient-to-r from-white via-zinc-200 to-zinc-500 bg-clip-text text-transparent">
-                zamanı gelince yıka.
+                {isEn ? "develop it together." : "zamanı gelince yıka."}
               </span>
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
-              Uygulama yok, hesap yok. Tek linkle herkes katılsın; fotoğraflar
-              belirlediğin saatte hep birlikte açılsın.
+              {isEn
+                ? "No app install, no sign-up. One link for everyone; all 35mm analog shots unlock together at reveal time."
+                : "Uygulama yok, hesap yok. Tek linkle herkes katılsın; fotoğraflar belirlediğin saatte hep birlikte açılsın."}
             </p>
           </div>
 
@@ -485,7 +495,7 @@ export function CreateCapsuleFlow() {
                 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
               >
                 <Film className="h-3.5 w-3.5 text-zinc-400" />
-                Kapsül / Etkinlik Adı
+                {isEn ? "Capsule / Event Name" : "Kapsül / Etkinlik Adı"}
               </label>
               <input
                 id="capsule-title"
@@ -493,7 +503,11 @@ export function CreateCapsuleFlow() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={80}
-                placeholder="Örn: Cuma Gecesi, Çeşme Tatili"
+                placeholder={
+                  isEn
+                    ? "e.g. Friday Night, Summer Trip"
+                    : "Örn: Cuma Gecesi, Çeşme Tatili"
+                }
                 required
                 className="w-full rounded-2xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
               />
@@ -506,7 +520,7 @@ export function CreateCapsuleFlow() {
                 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
               >
                 <User className="h-3.5 w-3.5 text-zinc-400" />
-                Adın
+                {isEn ? "Your Name" : "Adın"}
               </label>
               <input
                 id="host-name"
@@ -514,7 +528,7 @@ export function CreateCapsuleFlow() {
                 value={hostName}
                 onChange={(e) => setHostName(e.target.value)}
                 maxLength={50}
-                placeholder="Örn: Efe"
+                placeholder={isEn ? "e.g. Efe" : "Örn: Efe"}
                 required
                 className="w-full rounded-2xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
               />
@@ -816,7 +830,7 @@ export function CreateCapsuleFlow() {
               ) : (
                 <>
                   <Aperture className="h-4 w-4" />
-                  Kapsülü Oluştur
+                  {isEn ? "Create Capsule" : "Kapsülü Oluştur"}
                 </>
               )}
             </button>

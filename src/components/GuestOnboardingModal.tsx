@@ -3,6 +3,10 @@
 import React, { useState } from "react";
 import { Aperture, ArrowRight, Film, Lock } from "lucide-react";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
+import {
+  LanguageSwitchButton,
+  useLanguage,
+} from "@/components/LanguageProvider";
 
 interface GuestOnboardingModalProps {
   capsuleSlug: string;
@@ -21,6 +25,8 @@ export function GuestOnboardingModal({
   requiresPin,
   onComplete,
 }: GuestOnboardingModalProps) {
+  const { lang } = useLanguage();
+  const isEn = lang === "en";
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
@@ -78,18 +84,23 @@ export function GuestOnboardingModal({
           <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08]">
             <Aperture className="h-5 w-5 text-white" />
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/40 px-3 py-1 font-mono text-[11px] text-zinc-200">
-            <Film className="h-3 w-3 text-zinc-400" />
-            {maxShots} POZ
-          </span>
+          <div className="flex items-center gap-2">
+            <LanguageSwitchButton />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/40 px-3 py-1 font-mono text-[11px] text-zinc-200">
+              <Film className="h-3 w-3 text-zinc-400" />
+              {maxShots} {isEn ? "SHOTS" : "POZ"}
+            </span>
+          </div>
         </div>
 
         <h1 className="text-xl font-semibold tracking-tight text-white">
           {capsuleTitle}
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
-          <span className="text-zinc-100">{hostName}</span> seni bu kapsüle
-          davet etti. Fotoğraflarda görünecek adını yaz ve çekime başla.
+          <span className="text-zinc-100">{hostName}</span>{" "}
+          {isEn
+            ? "invited you to this capsule. Enter your name to start shooting."
+            : "seni bu kapsüle davet etti. Fotoğraflarda görünecek adını yaz ve çekime başla."}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -98,7 +109,7 @@ export function GuestOnboardingModal({
               htmlFor="guest-name-input"
               className="mb-1.5 block text-xs font-medium text-zinc-300"
             >
-              Adın veya Takma Adın
+              {isEn ? "Your Name or Nickname" : "Adın veya Takma Adın"}
             </label>
             <input
               id="guest-name-input"

@@ -344,3 +344,29 @@ export async function localDeleteCapsule(input: {
   await writeDb(db);
   return true;
 }
+
+export async function localDeletePhoto(input: {
+  photoId: string;
+  hostToken: string;
+}): Promise<boolean> {
+  const db = await readDb();
+  const idx = db.photos.findIndex((p) => p.id === input.photoId);
+  if (idx === -1) return false;
+
+  const photo = db.photos[idx];
+  const capsule = db.capsules.find((c) => c.id === photo.capsule_id);
+  if (!capsule || !capsule.host_token || capsule.host_token !== input.hostToken) {
+    throw new Error("FORBIDDEN_HOST");
+  }
+
+  try {
+    const fullPath = resolveSafeUploadPath(photo.r2_key);
+    await fs.unlink(fullPath);
+  } catch {
+    // Ignore missing local files
+  }
+
+  db.photos.splice(idx, 1);
+  await writeDb(db);
+  return true;
+}

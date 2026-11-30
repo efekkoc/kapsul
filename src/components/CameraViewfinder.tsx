@@ -25,6 +25,7 @@ import {
   Video,
   Volume2,
   VolumeX,
+  WifiOff,
   X,
   Zap,
   ZapOff,
@@ -42,6 +43,15 @@ import { playDisposableShutterSound } from "@/lib/camera-sound";
 import { QrCodeCard } from "@/components/QrCodeCard";
 import { useToast } from "@/components/Toast";
 import { downloadPrintableTableCard } from "@/lib/table-card-export";
+import {
+  enqueueOfflineShot,
+  listOfflineShotsForSlug,
+  removeOfflineShot,
+} from "@/lib/offline-queue";
+import {
+  LanguageSwitchButton,
+  useLanguage,
+} from "@/components/LanguageProvider";
 
 interface CameraViewfinderProps {
   capsule: CapsuleRecord;
@@ -101,6 +111,8 @@ export function CameraViewfinder({
   onRevealReached,
 }: CameraViewfinderProps) {
   const { showToast } = useToast();
+  const { lang } = useLanguage();
+  const isEn = lang === "en";
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -132,6 +144,8 @@ export function CameraViewfinder({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isProcessingFrame, setIsProcessingFrame] = useState(false);
   const [pendingUploads, setPendingUploads] = useState(0);
+  const [offlineQueuedCount, setOfflineQueuedCount] = useState(0);
+  const flushingQueueRef = useRef(false);
   const [pendingShot, setPendingShot] = useState<PendingShotPreview | null>(
     null
   );
@@ -866,6 +880,141 @@ export function CameraViewfinder({
     setPendingShot(null);
   }
 
+  const uploadShotPayload = useCallback(
+    async (payload: {
+      blob: Blob;
+      contentType: "image/webp" | "image/jpeg" | "video/mp4" | "video/webm";
+      filmStock: string;
+      guestId: string;
+      guestName: string;
+    }) => {
+      const urlRes = await fetch("/api/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: capsule.slug,
+          guestId: payload.guestId,
+          contentType: payload.contentType,
+          fileSize: payload.blob.size,
+          filmStock: payload.filmStock,
+        }),
+      });
+
+      const urlPayload = await urlRes.json();
+      if (!urlRes.ok) {
+        if (urlRes.status === 403 && urlPayload.error?.includes("yıkandı")) {
+          onRevealReached();
+          return { revealed: true as const };
+        }
+        throw new Error(urlPayload.error || "Yükleme izni alınamadı.");
+      }
+
+      const storageRes = await fetch(urlPayload.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": payload.contentType },
+        body: payload.blob,
+      });
+
+      if (!storageRes.ok) {
+        throw new Error("Medya depolamaya yüklenemedi.");
+      }
+
+      const saveRes = await fetch("/api/photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: capsule.slug,
+          guestId: payload.guestId,
+          guestName: payload.guestName,
+          r2Key: urlPayload.r2Key,
+        }),
+      });
+
+      const savePayload = await saveRes.json();
+      if (!saveRes.ok) {
+        if (saveRes.status === 403 && savePayload.error?.includes("yıkandı")) {
+          onRevealReached();
+          return { revealed: true as const };
+        }
+        throw new Error(savePayload.error || "Poz kaydedilemedi.");
+      }
+
+      if (typeof savePayload.shotsUsed === "number") {
+        optimisticShotsRef.current = Math.max(
+          optimisticShotsRef.current,
+          savePayload.shotsUsed
+        );
+        onShotRecorded(optimisticShotsRef.current);
+      }
+
+      return { revealed: false as const };
+    },
+    [capsule.slug, onRevealReached, onShotRecorded]
+  );
+
+  const flushOfflineQueue = useCallback(async () => {
+    if (flushingQueueRef.current) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+    const queued = await listOfflineShotsForSlug(capsule.slug);
+    setOfflineQueuedCount(queued.length);
+    if (queued.length === 0) return;
+
+    flushingQueueRef.current = true;
+    let uploaded = 0;
+    try {
+      for (const item of queued) {
+        try {
+          const result = await uploadShotPayload({
+            blob: item.blob,
+            contentType: item.contentType,
+            filmStock: item.filmStock,
+            guestId: item.guestId,
+            guestName: item.guestName,
+          });
+          await removeOfflineShot(item.id);
+          uploaded += 1;
+          if (result.revealed) break;
+        } catch (err) {
+          // Stop flushing if still offline / network error; keep remaining items safe in IndexedDB
+          if (err instanceof TypeError || (typeof navigator !== "undefined" && !navigator.onLine)) {
+            break;
+          }
+          // Server rejected permanently (e.g. shot limit) -> drop this item
+          await removeOfflineShot(item.id);
+        }
+      }
+      const remaining = await listOfflineShotsForSlug(capsule.slug);
+      setOfflineQueuedCount(remaining.length);
+      if (uploaded > 0) {
+        showToast(
+          isEn
+            ? `${uploaded} offline shot(s) synced!`
+            : `İnternet geldi: bekleyen ${uploaded} poz zarfa yüklendi!`,
+          "success",
+          2800
+        );
+      }
+    } finally {
+      flushingQueueRef.current = false;
+    }
+  }, [capsule.slug, isEn, showToast, uploadShotPayload]);
+
+  useEffect(() => {
+    void flushOfflineQueue();
+    const onOnline = () => {
+      void flushOfflineQueue();
+    };
+    window.addEventListener("online", onOnline);
+    const interval = setInterval(() => {
+      void flushOfflineQueue();
+    }, 20000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      clearInterval(interval);
+    };
+  }, [flushOfflineQueue]);
+
   function handleApproveShot() {
     if (!pendingShot) return;
 
@@ -903,13 +1052,17 @@ export function CameraViewfinder({
 
     if (nextRemaining === 0) {
       showToast(
-        "Son pozunu zarfa gönderdin! Film yıkanana kadar bekle.",
+        isEn
+          ? "Final shot saved! Wait for the reveal."
+          : "Son pozunu zarfa gönderdin! Film yıkanana kadar bekle.",
         "success",
         3400
       );
     } else {
       showToast(
-        `Zarfa eklendi! Kalan hak: ${nextRemaining}/${capsule.max_shots}`,
+        isEn
+          ? `Added to roll! Left: ${nextRemaining}/${capsule.max_shots}`
+          : `Zarfa eklendi! Kalan hak: ${nextRemaining}/${capsule.max_shots}`,
         "success",
         2200
       );
@@ -918,67 +1071,45 @@ export function CameraViewfinder({
     setPendingUploads((n) => n + 1);
     (async () => {
       try {
-        const urlRes = await fetch("/api/upload-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            slug: capsule.slug,
-            guestId: guest.guestId,
-            contentType: shotToUpload.contentType,
-            fileSize: shotToUpload.blob.size,
-            filmStock: shotToUpload.filmStock,
-          }),
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          throw new TypeError("OFFLINE");
+        }
+        await uploadShotPayload({
+          blob: shotToUpload.blob,
+          contentType: shotToUpload.contentType,
+          filmStock: shotToUpload.filmStock,
+          guestId: guest.guestId,
+          guestName: guest.guestName,
         });
-
-        const urlPayload = await urlRes.json();
-        if (!urlRes.ok) {
-          if (urlRes.status === 403 && urlPayload.error?.includes("yıkandı")) {
-            onRevealReached();
-            return;
-          }
-          throw new Error(urlPayload.error || "Yükleme izni alınamadı.");
-        }
-
-        const storageRes = await fetch(urlPayload.uploadUrl, {
-          method: "PUT",
-          headers: {
-            "Content-Type": shotToUpload.contentType,
-          },
-          body: shotToUpload.blob,
-        });
-
-        if (!storageRes.ok) {
-          throw new Error("Medya depolamaya yüklenemedi.");
-        }
-
-        const saveRes = await fetch("/api/photos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            slug: capsule.slug,
-            guestId: guest.guestId,
-            guestName: guest.guestName,
-            r2Key: urlPayload.r2Key,
-          }),
-        });
-
-        const savePayload = await saveRes.json();
-        if (!saveRes.ok) {
-          if (saveRes.status === 403 && savePayload.error?.includes("yıkandı")) {
-            onRevealReached();
-            return;
-          }
-          throw new Error(savePayload.error || "Poz kaydedilemedi.");
-        }
-
-        if (typeof savePayload.shotsUsed === "number") {
-          optimisticShotsRef.current = Math.max(
-            optimisticShotsRef.current,
-            savePayload.shotsUsed
-          );
-          onShotRecorded(optimisticShotsRef.current);
-        }
       } catch (err) {
+        const isNetworkError =
+          err instanceof TypeError ||
+          (typeof navigator !== "undefined" && !navigator.onLine);
+        if (isNetworkError) {
+          try {
+            await enqueueOfflineShot({
+              slug: capsule.slug,
+              guestId: guest.guestId,
+              guestName: guest.guestName,
+              filmStock: shotToUpload.filmStock,
+              contentType: shotToUpload.contentType,
+              blob: shotToUpload.blob,
+            });
+            const queued = await listOfflineShotsForSlug(capsule.slug);
+            setOfflineQueuedCount(queued.length);
+            showToast(
+              isEn
+                ? "Offline — shot saved safely on device and will auto-upload."
+                : "İnternet yok — poz cihazda güvenle sıraya alındı, bağlantı gelince otomatik yüklenecek.",
+              "info",
+              3600
+            );
+            return;
+          } catch {
+            // Fall through to refund if IndexedDB fails
+          }
+        }
+
         optimisticShotsRef.current = Math.max(0, optimisticShotsRef.current - 1);
         onShotRecorded(optimisticShotsRef.current);
         const message =
@@ -1396,7 +1527,7 @@ export function CameraViewfinder({
                 className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-4 py-3.5 text-sm font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:bg-white/[0.15]"
               >
                 <RotateCcw className="h-4 w-4" />
-                Tekrar Çek
+                {isEn ? "Retake" : "Tekrar Çek"}
               </button>
               <button
                 type="button"
@@ -1404,7 +1535,7 @@ export function CameraViewfinder({
                 className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.2)] transition active:scale-95 hover:bg-zinc-200"
               >
                 <Check className="h-4 w-4" />
-                Zarfa Gönder
+                {isEn ? "Save to Roll" : "Zarfa Gönder"}
               </button>
             </div>
             <p className="mt-2.5 text-[11px] text-zinc-400">
@@ -1523,10 +1654,19 @@ export function CameraViewfinder({
                   </span>
                 )}
 
+                {offlineQueuedCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 py-1 font-mono text-[10px] text-amber-200 backdrop-blur-xl">
+                    <WifiOff className="h-3 w-3" />
+                    {isEn
+                      ? `${offlineQueuedCount} queued`
+                      : `${offlineQueuedCount} poz sırada`}
+                  </span>
+                )}
+
                 {pendingUploads > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-xl">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                    Kaydediliyor
+                    {isEn ? "Saving" : "Kaydediliyor"}
                   </span>
                 )}
               </div>
@@ -1536,6 +1676,7 @@ export function CameraViewfinder({
               <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
                 {shotsRemaining}/{capsule.max_shots}
               </div>
+              <LanguageSwitchButton className="h-8 py-0 bg-black/55" />
               {!isOutOfShots && Math.abs(exposureEv) >= 0.05 && (
                 <button
                   type="button"
@@ -1695,7 +1836,7 @@ export function CameraViewfinder({
                     : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                FOTO
+                {isEn ? "PHOTO" : "FOTO"}
               </button>
               <button
                 type="button"
@@ -1708,7 +1849,9 @@ export function CameraViewfinder({
                       return false;
                     }
                     showToast(
-                      "Çift Pozlama: 2 kareyi tek fotoğrafta üst üste birleştir!",
+                      isEn
+                        ? "Double Exposure: blend 2 shots into one 35mm frame!"
+                        : "Çift Pozlama: 2 kareyi tek fotoğrafta üst üste birleştir!",
                       "info",
                       2400
                     );
@@ -1722,7 +1865,7 @@ export function CameraViewfinder({
                 }`}
               >
                 <Layers className="h-3 w-3" />
-                ÇİFT POZ
+                {isEn ? "2X EXPOSE" : "ÇİFT POZ"}
               </button>
               <button
                 type="button"
@@ -1738,7 +1881,7 @@ export function CameraViewfinder({
                     : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                VİDEO (8SN)
+                {isEn ? "VIDEO (8S)" : "VİDEO (8SN)"}
               </button>
             </div>
 

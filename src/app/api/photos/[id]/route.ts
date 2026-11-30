@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   isSupabaseConfigured,
+  localDeletePhoto,
   localUpdatePhotoMeta,
 } from "@/lib/local-store";
+import { deleteSupabaseObjects } from "@/lib/supabase-storage";
 
 export const runtime = "nodejs";
 
@@ -196,6 +198,101 @@ export async function PATCH(
     });
   } catch (err) {
     console.error("PATCH /api/photos/[id] error:", err);
+    return NextResponse.json(
+      { error: "Sunucu hatası oluştu." },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * Host-only individual photo moderation (permanent delete from gallery & storage).
+ */
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const photoId = id?.trim();
+    const body = await request.json().catch(() => null);
+    const hostToken =
+      typeof body?.hostToken === "string" ? body.hostToken.trim() : "";
+
+    if (!photoId || !hostToken) {
+      return NextResponse.json(
+        { error: "Geçersiz silme isteği." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      try {
+        const deleted = await localDeletePhoto({ photoId, hostToken });
+        if (!deleted) {
+          return NextResponse.json(
+            { error: "Fotoğraf bulunamadı." },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({ deleted: true });
+      } catch (err) {
+        if (err instanceof Error && err.message === "FORBIDDEN_HOST") {
+          return NextResponse.json(
+            { error: "Yalnızca ev sahibi bu fotoğrafı silebilir." },
+            { status: 403 }
+          );
+        }
+        throw err;
+      }
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: photo, error: fetchError } = await supabase
+      .from("photos")
+      .select("id, capsule_id, r2_key")
+      .eq("id", photoId)
+      .maybeSingle();
+
+    if (fetchError || !photo) {
+      return NextResponse.json(
+        { error: "Fotoğraf bulunamadı." },
+        { status: 404 }
+      );
+    }
+
+    const { data: capsule } = await supabase
+      .from("capsules")
+      .select("host_token")
+      .eq("id", photo.capsule_id)
+      .maybeSingle();
+
+    if (!capsule || !capsule.host_token || capsule.host_token !== hostToken) {
+      return NextResponse.json(
+        { error: "Yalnızca ev sahibi bu fotoğrafı silebilir." },
+        { status: 403 }
+      );
+    }
+
+    if (photo.r2_key) {
+      await deleteSupabaseObjects([photo.r2_key]).catch(() => {});
+    }
+
+    const { error: deleteError } = await supabase
+      .from("photos")
+      .delete()
+      .eq("id", photo.id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: "Fotoğraf silinemedi." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ deleted: true });
+  } catch (err) {
+    console.error("DELETE /api/photos/[id] error:", err);
     return NextResponse.json(
       { error: "Sunucu hatası oluştu." },
       { status: 500 }

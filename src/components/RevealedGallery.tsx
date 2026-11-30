@@ -16,6 +16,7 @@ import {
   Film,
   FolderArchive,
   Instagram,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   PartyPopper,
@@ -24,6 +25,7 @@ import {
   Play,
   RefreshCw,
   Sparkles,
+  Trash2,
   Trophy,
   Tv,
   Users,
@@ -41,9 +43,14 @@ import {
   type StoryTemplateId,
 } from "@/lib/story-export";
 import { generateRecapReelsVideo } from "@/lib/reels-export";
-import { getOrCreateGuestId } from "@/lib/guest";
+import { exportContactSheetPoster } from "@/lib/contact-sheet-export";
+import { getHostToken, getOrCreateGuestId } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
+import {
+  LanguageSwitchButton,
+  useLanguage,
+} from "@/components/LanguageProvider";
 
 interface RevealedGalleryProps {
   capsule: CapsuleRecord;
@@ -168,6 +175,8 @@ function launchEditorialConfetti(canvas: HTMLCanvasElement | null) {
 
 export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const { showToast } = useToast();
+  const { lang } = useLanguage();
+  const isEn = lang === "en";
   const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const reactionQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const reactionSeqRef = useRef<Map<string, number>>(new Map());
@@ -202,6 +211,12 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
   const [myGuestId, setMyGuestId] = useState<string>("");
+  const [hostToken, setHostToken] = useState<string | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+  const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<string | null>(
+    null
+  );
+  const [isExportingContactSheet, setIsExportingContactSheet] = useState(false);
   const [showSlideshow, setShowSlideshow] = useState<boolean>(false);
   const [slideshowIndex, setSlideshowIndex] = useState<number>(0);
   const [slideshowPlaying, setSlideshowPlaying] = useState<boolean>(true);
@@ -215,7 +230,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
   useEffect(() => {
     setMyGuestId(getOrCreateGuestId());
-  }, []);
+    setHostToken(getHostToken(capsule.slug));
+  }, [capsule.slug]);
 
   const loadGallery = useCallback(
     async (retryCount = 0) => {
@@ -530,6 +546,85 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     setTimeout(() => {
       launchEditorialConfetti(confettiCanvasRef.current);
     }, 80);
+  }
+
+  async function handleHostDeletePhoto(photoId: string) {
+    if (!hostToken || deletingPhotoId) return;
+    setDeletingPhotoId(photoId);
+    try {
+      const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostToken }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(
+          data.error ||
+            (isEn ? "Could not delete photo." : "Fotoğraf silinemedi."),
+          "error"
+        );
+        return;
+      }
+
+      setGallery((prev) => {
+        if (!prev) return prev;
+        const nextPhotos = prev.photos.filter((p) => p.id !== photoId);
+        const uniqueGuests = new Set(nextPhotos.map((p) => p.guestId));
+        return {
+          ...prev,
+          photos: nextPhotos,
+          totalPhotos: nextPhotos.length,
+          participantCount: uniqueGuests.size,
+        };
+      });
+      setConfirmDeletePhotoId(null);
+      setActiveIndex(null);
+      showToast(
+        isEn ? "Photo removed from capsule." : "Fotoğraf kapsülden silindi.",
+        "success",
+        2200
+      );
+    } catch {
+      showToast(isEn ? "Connection error." : "Bağlantı hatası.", "error");
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  }
+
+  async function handleExportContactSheet() {
+    if (isExportingContactSheet) return;
+    setIsExportingContactSheet(true);
+    showToast(
+      isEn
+        ? "Developing 35mm contact sheet..."
+        : "35mm karanlık oda kontak baskısı hazırlanıyor...",
+      "info",
+      2400
+    );
+    try {
+      const res = await exportContactSheetPoster({
+        capsule,
+        photos,
+        fileName: `${sanitizeFilename(capsule.title)}-contact-sheet.png`,
+      });
+      if (res === "downloaded") {
+        showToast(
+          isEn ? "35mm Contact Sheet downloaded!" : "35mm Kontak Baskı indirildi!",
+          "success"
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Could not create contact sheet."
+            : "Kontak baskı oluşturulamadı.";
+      showToast(msg, "error");
+    } finally {
+      setIsExportingContactSheet(false);
+    }
   }
 
   async function handleDownloadSingle(photo: RevealedPhoto, index: number) {
@@ -949,6 +1044,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             </Link>
 
             <div className="flex items-center gap-2">
+              <LanguageSwitchButton />
               <button
                 type="button"
                 onClick={() =>
@@ -1515,6 +1611,24 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   </button>
                   <button
                     type="button"
+                    onClick={handleExportContactSheet}
+                    disabled={isExportingContactSheet}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
+                  >
+                    {isExportingContactSheet ? (
+                      <>
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                        {isEn ? "Preparing..." : "Hazırlanıyor..."}
+                      </>
+                    ) : (
+                      <>
+                        <LayoutGrid className="h-4 w-4 text-zinc-200" />
+                        {isEn ? "35mm Contact Sheet" : "Kontak Baskı (35mm)"}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleDownloadAllZip}
                     disabled={isZipping}
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-black/40 px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/30 disabled:opacity-60"
@@ -1733,6 +1847,45 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             </div>
 
             <div className="flex items-center gap-2">
+              {hostToken && (
+                confirmDeletePhotoId === activePhoto.id ? (
+                  <div className="flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-1">
+                    <button
+                      type="button"
+                      disabled={deletingPhotoId === activePhoto.id}
+                      onClick={() => handleHostDeletePhoto(activePhoto.id)}
+                      className="rounded-full bg-rose-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+                    >
+                      {deletingPhotoId === activePhoto.id
+                        ? "..."
+                        : isEn
+                          ? "Delete"
+                          : "Sil"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeletePhotoId(null)}
+                      className="px-1.5 text-[11px] text-zinc-200 hover:text-white"
+                    >
+                      {isEn ? "Cancel" : "Vazgeç"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeletePhotoId(activePhoto.id)}
+                    aria-label={isEn ? "Delete photo" : "Fotoğrafı sil"}
+                    title={
+                      isEn
+                        ? "Host moderation: delete photo"
+                        : "Ev sahibi moderasyonu: fotoğrafı sil"
+                    }
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-300 transition hover:bg-rose-500/25"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )
+              )}
               <button
                 type="button"
                 onClick={() => handleDownloadSingle(activePhoto, activeIndex)}
