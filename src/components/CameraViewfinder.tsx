@@ -103,6 +103,7 @@ export function CameraViewfinder({
   const [hasMultipleCameras, setHasMultipleCameras] = useState<boolean>(false);
   const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
   const [zoom, setZoom] = useState<number>(1);
+  const [isDraggingZoom, setIsDraggingZoom] = useState<boolean>(false);
   const [hwZoomActive, setHwZoomActive] = useState<boolean>(false);
   const [showZoomWheel, setShowZoomWheel] = useState<boolean>(false);
   const zoomWheelCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -214,11 +215,15 @@ export function CameraViewfinder({
         }
 
         if (navigator.mediaDevices.enumerateDevices) {
+          const isMobileOrTablet =
+            typeof window !== "undefined" &&
+            (window.matchMedia("(pointer: coarse)").matches ||
+              /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
           navigator.mediaDevices
             .enumerateDevices()
             .then((devices) => {
               const videoInputs = devices.filter((d) => d.kind === "videoinput");
-              setHasMultipleCameras(videoInputs.length > 1);
+              setHasMultipleCameras(isMobileOrTablet && videoInputs.length > 1);
             })
             .catch(() => {});
         }
@@ -384,6 +389,7 @@ export function CameraViewfinder({
     e.currentTarget.setPointerCapture(e.pointerId);
     dialDragStartXRef.current = e.clientX;
     dialDragStartZoomRef.current = zoom;
+    setIsDraggingZoom(true);
     setShowZoomWheel(true);
     if (zoomWheelCloseTimerRef.current) {
       clearTimeout(zoomWheelCloseTimerRef.current);
@@ -392,9 +398,9 @@ export function CameraViewfinder({
 
   function handleZoomDialPointerMove(e: React.PointerEvent) {
     if (dialDragStartXRef.current === null) return;
-    // Like Apple Camera wheel: dragging left increases zoom (wheel turns left), dragging right decreases zoom
+    // Exact 1:1 tracking with the 80px-per-1.0x tick ruler (8px per 0.1x tick)
     const deltaX = dialDragStartXRef.current - e.clientX;
-    const next = clampZoom(dialDragStartZoomRef.current + deltaX / 68);
+    const next = clampZoom(dialDragStartZoomRef.current + deltaX / 80);
     setZoom(next);
   }
 
@@ -403,6 +409,7 @@ export function CameraViewfinder({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     dialDragStartXRef.current = null;
+    setIsDraggingZoom(false);
     scheduleZoomWheelClose();
   }
 
@@ -601,6 +608,40 @@ export function CameraViewfinder({
     }
   }
 
+  const shutterPressRef = useRef<() => void>(() => {});
+  shutterPressRef.current = () => {
+    void handleShutterPress();
+  };
+
+  useEffect(() => {
+    function handleHardwareShutterKey(e: KeyboardEvent) {
+      if (showHostModal || showQrModal || pendingShot || isOutOfShots) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const isShutterKey =
+        e.key === "AudioVolumeUp" ||
+        e.key === "AudioVolumeDown" ||
+        e.code === "Space" ||
+        e.key === " ";
+      if (isShutterKey && !e.repeat) {
+        e.preventDefault();
+        shutterPressRef.current();
+      }
+    }
+
+    window.addEventListener("keydown", handleHardwareShutterKey);
+    return () => {
+      window.removeEventListener("keydown", handleHardwareShutterKey);
+    };
+  }, [showHostModal, showQrModal, pendingShot, isOutOfShots]);
+
   function handleDiscardShot() {
     if (!pendingShot) return;
     URL.revokeObjectURL(pendingShot.previewUrl);
@@ -756,9 +797,11 @@ export function CameraViewfinder({
                   : "contrast(1.06) saturate(1.08) sepia(0.1)",
               transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
             }}
-            className={`h-full w-full object-cover transition-[opacity,filter] duration-200 ${
-              cameraReady ? "opacity-100" : "opacity-0"
-            }`}
+            className={`h-full w-full object-cover ${
+              isDraggingZoom
+                ? "transition-[opacity,filter] duration-150"
+                : "transition-[opacity,filter,transform] duration-150 ease-out"
+            } ${cameraReady ? "opacity-100" : "opacity-0"}`}
           />
         )}
 
@@ -807,11 +850,13 @@ export function CameraViewfinder({
                 {/* Fixed top center indicator needle */}
                 <div className="pointer-events-none absolute top-2 left-1/2 h-3.5 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
 
-                {/* Sliding fine tick ruler */}
+                {/* Sliding fine tick ruler (exact 8px pitch = 80px per 1.0x) */}
                 <div
-                  className="pointer-events-none mb-2 flex items-end gap-[7px] transition-transform duration-75"
+                  className={`pointer-events-none mb-2 flex items-end gap-[7px] ${
+                    isDraggingZoom ? "" : "transition-transform duration-150 ease-out"
+                  }`}
                   style={{
-                    transform: `translateX(${(2.5 - zoom) * 54}px)`,
+                    transform: `translateX(${(2.5 - zoom) * 80}px)`,
                   }}
                 >
                   {Array.from({ length: 31 }).map((_, idx) => {
