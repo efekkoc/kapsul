@@ -8,6 +8,7 @@ import {
   Clock,
   Download,
   Grid3x3,
+  Layers,
   Lock,
   QrCode,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Sun,
   SwitchCamera,
   Timer,
   Trash2,
@@ -30,8 +32,10 @@ import {
 import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
 import { formatCountdownTurkish, formatTurkishDateTime } from "@/lib/time";
 import {
+  captureRawExposureFrame,
   FILM_STOCKS,
   processVideoFrameToFilm,
+  type CapturedExposureFrame,
   type FilmStockId,
 } from "@/lib/film-processor";
 import { playDisposableShutterSound } from "@/lib/camera-sound";
@@ -141,6 +145,14 @@ export function CameraViewfinder({
   const [timerCountdown, setTimerCountdown] = useState<number | null>(null);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [exposureEv, setExposureEv] = useState<number>(0);
+  const [showExposureSlider, setShowExposureSlider] = useState<boolean>(false);
+  const exposureHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const [doubleExposureMode, setDoubleExposureMode] = useState<boolean>(false);
+  const [doubleExposureFirstShot, setDoubleExposureFirstShot] =
+    useState<CapturedExposureFrame | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
     id: number;
     x: number;
@@ -178,6 +190,10 @@ export function CameraViewfinder({
     if (timerIntervalRef.current) {
       clearInterval(timerIntervalRef.current);
       timerIntervalRef.current = null;
+    }
+    if (exposureHideTimerRef.current) {
+      clearTimeout(exposureHideTimerRef.current);
+      exposureHideTimerRef.current = null;
     }
     if (recordTimerRef.current) {
       clearInterval(recordTimerRef.current);
@@ -458,18 +474,37 @@ export function CameraViewfinder({
     }
   }
 
+  function scheduleExposureHide() {
+    if (exposureHideTimerRef.current) {
+      clearTimeout(exposureHideTimerRef.current);
+    }
+    exposureHideTimerRef.current = setTimeout(() => {
+      setShowExposureSlider(false);
+    }, 3400);
+  }
+
+  function clearDoubleExposureBase() {
+    setDoubleExposureFirstShot((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+  }
+
   function handleViewfinderTap(e: React.MouseEvent<HTMLDivElement>) {
     if (isOutOfShots || !cameraReady || pendingShot || showHostModal || showQrModal) {
       return;
     }
     const target = e.target as HTMLElement | null;
-    if (target && target.closest("button")) return;
+    if (target && (target.closest("button") || target.closest("input"))) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
     setFocusPoint({ id: Date.now(), x, y });
+    setShowExposureSlider(true);
+    scheduleExposureHide();
+
     if (focusTimerRef.current) {
       clearTimeout(focusTimerRef.current);
     }
@@ -701,12 +736,29 @@ export function CameraViewfinder({
     }
 
     try {
+      // Double Exposure Step 1: capture translucent base shot instead of committing yet
+      if (doubleExposureMode && !doubleExposureFirstShot) {
+        const firstFrame = await captureRawExposureFrame(videoRef.current, {
+          mirror: facingMode === "user",
+          zoom: hwZoomSupportedRef.current ? 1 : zoom,
+          exposureEv,
+        });
+        setDoubleExposureFirstShot(firstFrame);
+        showToast("1/2 poz yakalandı! Üstüne 2. pozu çek.", "info", 2400);
+        return;
+      }
+
       const processed = await processVideoFrameToFilm(videoRef.current, {
         mirror: facingMode === "user",
         filmStock,
         // If native hardware zoom is active on the camera track, don't double-crop digitally
         zoom: hwZoomSupportedRef.current ? 1 : zoom,
+        exposureEv,
+        firstExposureCanvas: doubleExposureFirstShot?.canvas ?? null,
       });
+
+      const wasDouble = Boolean(doubleExposureFirstShot);
+      clearDoubleExposureBase();
 
       const previewUrl = URL.createObjectURL(processed.blob);
       setPendingShot({
@@ -715,7 +767,9 @@ export function CameraViewfinder({
         mediaType: "image",
         previewUrl,
         filmStock,
-        filmLabel: activeFilmOption.label,
+        filmLabel: wasDouble
+          ? `${activeFilmOption.label} · 2X`
+          : activeFilmOption.label,
       });
     } catch (err) {
       const message =
@@ -956,10 +1010,15 @@ export function CameraViewfinder({
             muted
             autoPlay
             style={{
-              filter:
+              filter: `${
                 captureMode === "photo"
                   ? activeFilmOption.previewCssFilter
-                  : "contrast(1.12) saturate(1.18) sepia(0.18)",
+                  : "contrast(1.12) saturate(1.18) sepia(0.18)"
+              }${
+                Math.abs(exposureEv) >= 0.05
+                  ? ` brightness(${Math.pow(2, exposureEv * 0.45).toFixed(2)})`
+                  : ""
+              }`,
               transform: `translate3d(0, 0, 0) ${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
               willChange: "transform, filter",
             }}
@@ -970,6 +1029,39 @@ export function CameraViewfinder({
             } ${cameraReady ? "opacity-100" : "opacity-0"}`}
           />
         )}
+
+        {/* Double Exposure translucent ghost overlay from 1st frame */}
+        {!isOutOfShots &&
+          cameraReady &&
+          captureMode === "photo" &&
+          doubleExposureFirstShot && (
+            <>
+              <img
+                src={doubleExposureFirstShot.previewUrl}
+                alt="Çift pozlama 1. kare hayalet önizleme"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-cover opacity-50 mix-blend-screen"
+              />
+              <div className="absolute left-1/2 top-24 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/25 bg-black/75 px-3.5 py-1.5 backdrop-blur-xl">
+                <Layers className="h-3.5 w-3.5 text-white" />
+                <span className="font-mono text-[11px] font-semibold text-white">
+                  1/2 POZ HAZIR · 2. POZU ÇEK
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    clearDoubleExposureBase();
+                    showToast("1. poz iptal edildi.", "info", 1400);
+                  }}
+                  aria-label="İlk pozu iptal et"
+                  className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-white/15 text-zinc-200 hover:bg-white/25 hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </>
+          )}
 
         {/* Live Optical Film Stock Overlay (Halation, Pastel Lift, Golden Haze, Light Leak) */}
         {!isOutOfShots && cameraReady && captureMode === "photo" && (
@@ -1016,6 +1108,46 @@ export function CameraViewfinder({
             className="pointer-events-none absolute z-20 h-14 w-14 animate-ping rounded-xl border border-white/85 [animation-duration:850ms] [animation-iteration-count:1]"
           >
             <div className="absolute inset-0 rounded-xl border border-white/90 shadow-[0_0_16px_rgba(255,255,255,0.45)]" />
+          </div>
+        )}
+
+        {/* iPhone-style Sun EV Exposure Slider (-2.0 to +2.0) */}
+        {!isOutOfShots && cameraReady && !pendingShot && showExposureSlider && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={() => {
+              if (exposureHideTimerRef.current) {
+                clearTimeout(exposureHideTimerRef.current);
+              }
+            }}
+            onPointerUp={scheduleExposureHide}
+            className="absolute right-3.5 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-2 rounded-full border border-white/20 bg-black/70 px-2 py-3 backdrop-blur-2xl sm:right-6"
+          >
+            <Sun className="h-3.5 w-3.5 text-white" />
+            <input
+              type="range"
+              min={-2}
+              max={2}
+              step={0.25}
+              value={exposureEv}
+              onChange={(e) => {
+                setExposureEv(Number(e.target.value));
+                scheduleExposureHide();
+              }}
+              aria-label="Pozlama parlaklığı (EV)"
+              className="h-28 w-1.5 cursor-pointer appearance-none rounded-full bg-white/25 accent-white [writing-mode:vertical-lr] [direction:rtl]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setExposureEv(0);
+                scheduleExposureHide();
+              }}
+              title="Pozlamayı sıfırla"
+              className="font-mono text-[9px] font-semibold text-zinc-200 hover:text-white"
+            >
+              {exposureEv > 0 ? `+${exposureEv.toFixed(1)}` : exposureEv.toFixed(1)}
+            </button>
           </div>
         )}
 
@@ -1400,10 +1532,26 @@ export function CameraViewfinder({
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
               <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
                 {shotsRemaining}/{capsule.max_shots}
               </div>
+              {!isOutOfShots && Math.abs(exposureEv) >= 0.05 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExposureSlider((s) => !s);
+                    scheduleExposureHide();
+                  }}
+                  aria-label="Pozlama ayarı"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2 font-mono text-[10px] font-semibold text-white backdrop-blur-xl transition active:scale-90"
+                >
+                  <Sun className="h-3 w-3" />
+                  {exposureEv > 0
+                    ? `+${exposureEv.toFixed(1)}`
+                    : exposureEv.toFixed(1)}
+                </button>
+              )}
               {!isOutOfShots && (
                 <button
                   type="button"
@@ -1536,9 +1684,13 @@ export function CameraViewfinder({
               <button
                 type="button"
                 disabled={isRecording}
-                onClick={() => setCaptureMode("photo")}
+                onClick={() => {
+                  clearDoubleExposureBase();
+                  setDoubleExposureMode(false);
+                  setCaptureMode("photo");
+                }}
                 className={`font-mono text-[11px] font-semibold tracking-[0.18em] transition ${
-                  captureMode === "photo"
+                  captureMode === "photo" && !doubleExposureMode
                     ? "text-white"
                     : "text-zinc-500 hover:text-zinc-300"
                 }`}
@@ -1548,7 +1700,38 @@ export function CameraViewfinder({
               <button
                 type="button"
                 disabled={isRecording}
-                onClick={() => setCaptureMode("video")}
+                onClick={() => {
+                  setCaptureMode("photo");
+                  setDoubleExposureMode((prev) => {
+                    if (prev) {
+                      clearDoubleExposureBase();
+                      return false;
+                    }
+                    showToast(
+                      "Çift Pozlama: 2 kareyi tek fotoğrafta üst üste birleştir!",
+                      "info",
+                      2400
+                    );
+                    return true;
+                  });
+                }}
+                className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tracking-[0.16em] transition ${
+                  captureMode === "photo" && doubleExposureMode
+                    ? "text-white"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                <Layers className="h-3 w-3" />
+                ÇİFT POZ
+              </button>
+              <button
+                type="button"
+                disabled={isRecording}
+                onClick={() => {
+                  clearDoubleExposureBase();
+                  setDoubleExposureMode(false);
+                  setCaptureMode("video");
+                }}
                 className={`font-mono text-[11px] font-semibold tracking-[0.18em] transition ${
                   captureMode === "video"
                     ? "text-rose-400"

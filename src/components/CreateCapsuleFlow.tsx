@@ -41,6 +41,7 @@ import {
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
+import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 const SHOT_OPTIONS = [5, 10, 15, 20] as const;
@@ -444,6 +445,7 @@ export function CreateCapsuleFlow() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <PwaInstallGuide />
             {recentCapsules.length > 0 && (
               <button
                 type="button"
@@ -454,9 +456,6 @@ export function CreateCapsuleFlow() {
                 Kapsüllerim ({recentCapsules.length})
               </button>
             )}
-            <span className="rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 font-mono text-[10px] tracking-widest text-zinc-300 backdrop-blur-xl">
-              35MM
-            </span>
           </div>
         </header>
 

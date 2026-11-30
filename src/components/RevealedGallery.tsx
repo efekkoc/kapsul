@@ -16,11 +16,16 @@ import {
   Film,
   FolderArchive,
   Instagram,
+  Maximize2,
+  Minimize2,
   PartyPopper,
+  Pause,
   Pencil,
+  Play,
   RefreshCw,
   Sparkles,
   Trophy,
+  Tv,
   Users,
   X,
 } from "lucide-react";
@@ -197,6 +202,11 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
   const [myGuestId, setMyGuestId] = useState<string>("");
+  const [showSlideshow, setShowSlideshow] = useState<boolean>(false);
+  const [slideshowIndex, setSlideshowIndex] = useState<number>(0);
+  const [slideshowPlaying, setSlideshowPlaying] = useState<boolean>(true);
+  const [isSlideshowFullscreen, setIsSlideshowFullscreen] = useState<boolean>(false);
+  const slideshowContainerRef = useRef<HTMLDivElement | null>(null);
   const [editingCaptionPhotoId, setEditingCaptionPhotoId] = useState<
     string | null
   >(null);
@@ -336,6 +346,82 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeIndex, filteredPhotos.length]);
+
+  const slideshowPhotos = filteredPhotos.length > 0 ? filteredPhotos : photos;
+  const activeSlide =
+    showSlideshow && slideshowPhotos.length > 0
+      ? slideshowPhotos[slideshowIndex % slideshowPhotos.length]
+      : null;
+
+  useEffect(() => {
+    if (!showSlideshow || !slideshowPlaying || slideshowPhotos.length <= 1) {
+      return;
+    }
+    const current = slideshowPhotos[slideshowIndex % slideshowPhotos.length];
+    if (current?.mediaType === "video") {
+      // Video elements call onEnded to advance; safety fallback timer at 9s
+      const fallback = setTimeout(() => {
+        setSlideshowIndex((i) => (i + 1) % slideshowPhotos.length);
+      }, 9000);
+      return () => clearTimeout(fallback);
+    }
+    const timer = setTimeout(() => {
+      setSlideshowIndex((i) => (i + 1) % slideshowPhotos.length);
+    }, 4200);
+    return () => clearTimeout(timer);
+  }, [showSlideshow, slideshowPlaying, slideshowIndex, slideshowPhotos]);
+
+  useEffect(() => {
+    if (!showSlideshow) return;
+    const handleSlideKeys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeSlideshow();
+      } else if (e.key === "ArrowRight") {
+        setSlideshowIndex((i) => (i + 1) % slideshowPhotos.length);
+      } else if (e.key === "ArrowLeft") {
+        setSlideshowIndex(
+          (i) => (i - 1 + slideshowPhotos.length) % slideshowPhotos.length
+        );
+      } else if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        setSlideshowPlaying((p) => !p);
+      }
+    };
+    const handleFsChange = () => {
+      setIsSlideshowFullscreen(Boolean(document.fullscreenElement));
+    };
+    window.addEventListener("keydown", handleSlideKeys);
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => {
+      window.removeEventListener("keydown", handleSlideKeys);
+      document.removeEventListener("fullscreenchange", handleFsChange);
+    };
+  }, [showSlideshow, slideshowPhotos.length]);
+
+  function openSlideshow() {
+    if (slideshowPhotos.length === 0) return;
+    setSlideshowIndex(0);
+    setSlideshowPlaying(true);
+    setShowSlideshow(true);
+  }
+
+  function closeSlideshow() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setIsSlideshowFullscreen(false);
+    setShowSlideshow(false);
+  }
+
+  function toggleSlideshowFullscreen() {
+    const el = slideshowContainerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
 
   function handleReact(photoId: string, emoji: string) {
     const gid = myGuestId || getOrCreateGuestId();
@@ -878,6 +964,15 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <>
                   <button
                     type="button"
+                    onClick={openSlideshow}
+                    title="Tam Ekran Slayt Gösterisi / TV Modu"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35 hover:bg-white/[0.14]"
+                  >
+                    <Tv className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Slayt (TV)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={openStoryPicker}
                     disabled={isExportingStory}
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35 hover:bg-white/[0.14] disabled:opacity-60"
@@ -1385,6 +1480,14 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <>
                   <button
                     type="button"
+                    onClick={openSlideshow}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35"
+                  >
+                    <Tv className="h-4 w-4 text-zinc-200" />
+                    Slayt Gösterisi (TV Modu)
+                  </button>
+                  <button
+                    type="button"
                     onClick={openStoryPicker}
                     disabled={isExportingStory}
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
@@ -1707,6 +1810,213 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 }
                 aria-label="Sonraki fotoğraf"
                 className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:border-white/35 sm:right-6"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen TV / Cinema Slideshow Modal */}
+      {showSlideshow && activeSlide && (
+        <div
+          ref={slideshowContainerRef}
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[75] flex flex-col bg-[#040405] text-white select-none"
+        >
+          {/* Ambient blurred backdrop from current photo */}
+          {activeSlide.mediaType !== "video" && (
+            <img
+              src={activeSlide.url}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-3xl transition-opacity duration-700"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-black/30 to-black/85" />
+
+          {/* Preload next image */}
+          {slideshowPhotos.length > 1 &&
+            (() => {
+              const nextSlide =
+                slideshowPhotos[(slideshowIndex + 1) % slideshowPhotos.length];
+              if (nextSlide && nextSlide.mediaType !== "video") {
+                return (
+                  <img
+                    src={nextSlide.url}
+                    alt=""
+                    aria-hidden="true"
+                    className="hidden"
+                  />
+                );
+              }
+              return null;
+            })()}
+
+          {/* Segmented progress indicator bar */}
+          <div className="relative z-10 flex gap-1 px-4 pt-3 sm:px-8 sm:pt-4">
+            {slideshowPhotos.map((item, idx) => {
+              const curr = slideshowIndex % slideshowPhotos.length;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSlideshowIndex(idx)}
+                  aria-label={`${idx + 1}. kareye git`}
+                  className="h-1 flex-1 overflow-hidden rounded-full bg-white/15"
+                >
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      idx < curr
+                        ? "w-full bg-white/80"
+                        : idx === curr
+                          ? "w-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+                          : "w-0 bg-transparent"
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Top Bar */}
+          <div className="relative z-10 flex items-center justify-between gap-3 px-4 py-3 sm:px-8">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-sm font-semibold tracking-tight text-white sm:text-base">
+                  {capsule.title}
+                </span>
+                <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-200">
+                  {String((slideshowIndex % slideshowPhotos.length) + 1).padStart(
+                    2,
+                    "0"
+                  )}{" "}
+                  / {String(slideshowPhotos.length).padStart(2, "0")}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400">
+                {capsule.created_by} ev sahipliğinde · 35mm Slayt Gösterisi
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSlideshowPlaying((p) => !p)}
+                aria-label={slideshowPlaying ? "Duraklat" : "Oynat"}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl transition hover:bg-white/20"
+              >
+                {slideshowPlaying ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+              </button>
+
+              {typeof document !== "undefined" &&
+                document.fullscreenEnabled && (
+                  <button
+                    type="button"
+                    onClick={toggleSlideshowFullscreen}
+                    aria-label={
+                      isSlideshowFullscreen ? "Tam ekrandan çık" : "Tam ekran"
+                    }
+                    className="hidden h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl transition hover:bg-white/20 sm:flex"
+                  >
+                    {isSlideshowFullscreen ? (
+                      <Minimize2 className="h-4 w-4" />
+                    ) : (
+                      <Maximize2 className="h-4 w-4" />
+                    )}
+                  </button>
+                )}
+
+              <button
+                type="button"
+                onClick={closeSlideshow}
+                aria-label="Slayt gösterisini kapat"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl transition hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Center Cinema Stage */}
+          <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-4 pb-6 sm:px-14">
+            {slideshowPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSlideshowIndex(
+                    (i) =>
+                      (i - 1 + slideshowPhotos.length) % slideshowPhotos.length
+                  )
+                }
+                aria-label="Önceki kare"
+                className="absolute left-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/80 sm:left-6"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+
+            <div
+              key={activeSlide.id}
+              className="flex max-h-full max-w-4xl flex-col items-center rounded-[10px] bg-[#F6F4EF] p-3 pb-5 text-zinc-900 shadow-[0_32px_110px_rgba(0,0,0,0.9)] transition-all duration-500 sm:p-4 sm:pb-6"
+            >
+              {activeSlide.mediaType === "video" ? (
+                <video
+                  src={activeSlide.url}
+                  autoPlay
+                  playsInline
+                  muted={false}
+                  onEnded={() => {
+                    if (slideshowPlaying && slideshowPhotos.length > 1) {
+                      setSlideshowIndex((i) => (i + 1) % slideshowPhotos.length);
+                    }
+                  }}
+                  className="max-h-[66dvh] max-w-full rounded-[2px] object-contain"
+                />
+              ) : (
+                <img
+                  src={activeSlide.url}
+                  alt={activeSlide.guestName}
+                  className="max-h-[66dvh] max-w-full rounded-[2px] object-contain"
+                />
+              )}
+
+              <div className="mt-3 flex w-full items-center justify-between gap-4 px-1">
+                <div className="min-w-0">
+                  <div className="truncate font-serif text-lg italic text-zinc-900 sm:text-xl">
+                    {activeSlide.caption
+                      ? `"${activeSlide.caption}"`
+                      : activeSlide.guestName}
+                  </div>
+                  {activeSlide.caption && (
+                    <div className="text-xs font-medium text-zinc-500">
+                      — {activeSlide.guestName}
+                    </div>
+                  )}
+                </div>
+                <div className="shrink-0 text-right font-mono text-[11px] text-zinc-500 uppercase">
+                  <div>{formatTurkishTime(activeSlide.createdAt)}</div>
+                  <div>
+                    #{String((slideshowIndex % slideshowPhotos.length) + 1).padStart(2, "0")}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {slideshowPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSlideshowIndex((i) => (i + 1) % slideshowPhotos.length)
+                }
+                aria-label="Sonraki kare"
+                className="absolute right-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/80 sm:right-6"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>

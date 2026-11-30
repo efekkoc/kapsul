@@ -125,16 +125,33 @@ function canvasToBlob(
   });
 }
 
-/**
- * Captures the current video frame onto an off-screen HTML5 Canvas, applies
- * zoom crop, selected 35mm analog film stock (Gold, Portra 400, Ilford B&W,
- * CineStill 800T, Warm Leak), subtle vignette, organic grain, and a retro
- * glowing orange monospace date stamp (DD.MM.YYYY).
- */
-export async function processVideoFrameToFilm(
+export interface CapturedExposureFrame {
+  canvas: HTMLCanvasElement;
+  previewUrl: string;
+}
+
+function applyExposureToCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  exposureEv: number
+) {
+  if (Math.abs(exposureEv) < 0.05) return;
+  const evFactor = Math.pow(2, exposureEv * 0.45);
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = clampByte(d[i] * evFactor);
+    d[i + 1] = clampByte(d[i + 1] * evFactor);
+    d[i + 2] = clampByte(d[i + 2] * evFactor);
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function grabVideoFrameCanvas(
   video: HTMLVideoElement,
-  options?: { mirror?: boolean; filmStock?: FilmStockId; zoom?: number }
-): Promise<ProcessedFilmPhoto> {
+  options?: { mirror?: boolean; zoom?: number; exposureEv?: number }
+): HTMLCanvasElement {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
 
@@ -142,10 +159,7 @@ export async function processVideoFrameToFilm(
     throw new Error("Kamera görüntüsü henüz hazır değil.");
   }
 
-  const filmStock: FilmStockId = options?.filmStock ?? "kodak_gold";
   const zoom = Math.max(1, Math.min(4, options?.zoom ?? 1));
-
-  // Center crop for digital zoom
   const cropW = sourceWidth / zoom;
   const cropH = sourceHeight / zoom;
   const cropX = (sourceWidth - cropW) / 2;
@@ -164,7 +178,6 @@ export async function processVideoFrameToFilm(
     throw new Error("Görsel işleme motoru başlatılamadı.");
   }
 
-  // 1. Draw zoomed camera frame
   ctx.save();
   if (options?.mirror) {
     ctx.translate(width, 0);
@@ -172,6 +185,80 @@ export async function processVideoFrameToFilm(
   }
   ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, width, height);
   ctx.restore();
+
+  const exposureEv = options?.exposureEv ?? 0;
+  applyExposureToCanvas(ctx, width, height, exposureEv);
+
+  return canvas;
+}
+
+/**
+ * Captures the first half of a 35mm Double Exposure shot so it can be displayed
+ * as a translucent viewfinder ghost while composing the second exposure.
+ */
+export async function captureRawExposureFrame(
+  video: HTMLVideoElement,
+  options?: { mirror?: boolean; zoom?: number; exposureEv?: number }
+): Promise<CapturedExposureFrame> {
+  const canvas = grabVideoFrameCanvas(video, options);
+  const blob = await canvasToBlob(canvas, "image/jpeg", 0.78);
+  if (!blob) {
+    throw new Error("İlk poz yakalanamadı.");
+  }
+  return {
+    canvas,
+    previewUrl: URL.createObjectURL(blob),
+  };
+}
+
+/**
+ * Captures the current video frame onto an off-screen HTML5 Canvas, optionally
+ * blends a Double Exposure base frame, applies zoom crop, EV exposure, selected
+ * 35mm analog film stock (Gold, Portra 400, Ilford B&W, CineStill 800T, Warm Leak),
+ * subtle vignette, organic grain, and a retro glowing orange date stamp (DD.MM.YYYY).
+ */
+export async function processVideoFrameToFilm(
+  video: HTMLVideoElement,
+  options?: {
+    mirror?: boolean;
+    filmStock?: FilmStockId;
+    zoom?: number;
+    exposureEv?: number;
+    firstExposureCanvas?: HTMLCanvasElement | null;
+  }
+): Promise<ProcessedFilmPhoto> {
+  const filmStock: FilmStockId = options?.filmStock ?? "kodak_gold";
+  const frameCanvas = grabVideoFrameCanvas(video, {
+    mirror: options?.mirror,
+    zoom: options?.zoom,
+    exposureEv: options?.exposureEv,
+  });
+
+  const width = frameCanvas.width;
+  const height = frameCanvas.height;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error("Görsel işleme motoru başlatılamadı.");
+  }
+
+  // 1. Draw single shot OR authentic 35mm Double Exposure composite
+  if (options?.firstExposureCanvas) {
+    ctx.drawImage(options.firstExposureCanvas, 0, 0, width, height);
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(frameCanvas, 0, 0, width, height);
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 0.34;
+    ctx.drawImage(frameCanvas, 0, 0, width, height);
+    ctx.restore();
+  } else {
+    ctx.drawImage(frameCanvas, 0, 0, width, height);
+  }
 
   // 2. Apply selected 35mm film stock color grade + organic grain
   const imageData = ctx.getImageData(0, 0, width, height);
