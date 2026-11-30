@@ -32,33 +32,55 @@ export function AmbientPingPongBg({
     video.setAttribute("playsinline", "");
     video.setAttribute("webkit-playsinline", "");
 
-    const applySpeedAndPlay = () => {
-      video.defaultPlaybackRate = playbackRate;
-      video.playbackRate = playbackRate;
+    const tryPlay = () => {
+      video.defaultMuted = true;
+      video.muted = true;
       if (video.paused) {
-        video.play().catch(() => {});
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              video.defaultPlaybackRate = playbackRate;
+              video.playbackRate = playbackRate;
+            })
+            .catch(() => {});
+        } else {
+          video.defaultPlaybackRate = playbackRate;
+          video.playbackRate = playbackRate;
+        }
+      } else {
+        video.defaultPlaybackRate = playbackRate;
+        video.playbackRate = playbackRate;
       }
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        applySpeedAndPlay();
+        tryPlay();
       }
     };
 
-    applySpeedAndPlay();
-    video.addEventListener("loadeddata", applySpeedAndPlay);
-    video.addEventListener("canplay", applySpeedAndPlay);
+    const handlePlaying = () => {
+      video.playbackRate = playbackRate;
+    };
+
+    tryPlay();
+    video.addEventListener("loadeddata", tryPlay);
+    video.addEventListener("canplay", tryPlay);
+    video.addEventListener("playing", handlePlaying);
     document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("pointerdown", applySpeedAndPlay, { passive: true });
-    window.addEventListener("touchstart", applySpeedAndPlay, { passive: true });
+    window.addEventListener("click", tryPlay);
+    window.addEventListener("touchend", tryPlay);
+    window.addEventListener("keydown", tryPlay);
 
     return () => {
-      video.removeEventListener("loadeddata", applySpeedAndPlay);
-      video.removeEventListener("canplay", applySpeedAndPlay);
+      video.removeEventListener("loadeddata", tryPlay);
+      video.removeEventListener("canplay", tryPlay);
+      video.removeEventListener("playing", handlePlaying);
       document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("pointerdown", applySpeedAndPlay);
-      window.removeEventListener("touchstart", applySpeedAndPlay);
+      window.removeEventListener("click", tryPlay);
+      window.removeEventListener("touchend", tryPlay);
+      window.removeEventListener("keydown", tryPlay);
     };
   }, [playbackRate, src, videoError]);
 
