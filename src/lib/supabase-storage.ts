@@ -77,3 +77,15 @@ export async function verifySupabaseObjectExists(key: string): Promise<boolean> 
   if (error || !data) return false;
   return data.some((item) => item.name === fileName);
 }
+
+/**
+ * Deletes a batch of objects from the private Supabase Storage bucket.
+ */
+export async function deleteSupabaseObjects(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.storage.from(STORAGE_BUCKET).remove(keys);
+  if (error) {
+    console.error("Supabase Storage delete error:", error);
+  }
+}

@@ -65,9 +65,24 @@ export async function generateMetadata({
       };
     }
 
+    const title = `${capsule.title} — Kapsül`;
+    const description = `${capsule.created_by} seni "${capsule.title}" kapsülüne davet etti. ${capsule.max_shots} poz hakkın var — uygulama indirmeden 35mm analog anı yakala!`;
+
     return {
-      title: `${capsule.title} — Kapsül`,
-      description: `${capsule.created_by} seni "${capsule.title}" kapsülüne davet etti. Tek kullanımlık 35mm dijital kamerayla anı yakala!`,
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        type: "website",
+        locale: "tr_TR",
+        siteName: "Kapsül",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+      },
     };
   } catch {
     return {

@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Download,
   Film,
   History,
   Lock,
@@ -40,6 +41,7 @@ import {
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
+import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 const SHOT_OPTIONS = [5, 10, 15, 20] as const;
 
@@ -339,6 +341,32 @@ export function CreateCapsuleFlow() {
               {/* Instant Party QR Code */}
               <div className="mt-5 rounded-2xl border border-white/[0.08] bg-black/35 py-4">
                 <QrCodeCard url={shareUrl} size={148} />
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const result = await downloadPrintableTableCard({
+                          url: shareUrl,
+                          title: createdCapsule.title,
+                          hostName: createdCapsule.created_by,
+                          maxShots: createdCapsule.max_shots,
+                          revealAt: createdCapsule.reveal_at,
+                          pinCode: createdPin,
+                        });
+                        if (result === "downloaded") {
+                          showToast("Masa kartı (A5 QR poster) indirildi!", "success");
+                        }
+                      } catch {
+                        showToast("Masa kartı oluşturulamadı.", "error");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[11px] font-medium text-zinc-200 transition active:scale-95 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Masa Kartı İndir (QR Poster)
+                  </button>
+                </div>
               </div>
 
               <div className="mt-6 flex flex-col gap-2.5">
@@ -745,15 +773,15 @@ export function CreateCapsuleFlow() {
                     setEnablePin((prev) => !prev);
                     if (enablePin) setPinCode("");
                   }}
-                  className={`flex h-6 w-11 shrink-0 items-center rounded-full p-1 transition-colors ${
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${
                     enablePin ? "bg-white" : "bg-white/15"
                   }`}
                 >
                   <span
-                    className={`block h-4 w-4 rounded-full transition-transform ${
+                    className={`block h-4 w-4 translate-y-1 rounded-full transition ${
                       enablePin
-                        ? "translate-x-5 bg-zinc-950"
-                        : "translate-x-0 bg-zinc-300"
+                        ? "translate-x-6 bg-zinc-950"
+                        : "translate-x-1 bg-zinc-300"
                     }`}
                   />
                 </button>

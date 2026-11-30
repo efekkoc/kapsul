@@ -315,3 +315,32 @@ export async function localReadUploadBytes(r2Key: string): Promise<Buffer> {
   const fullPath = resolveSafeUploadPath(r2Key);
   return fs.readFile(fullPath);
 }
+
+export async function localDeleteCapsule(input: {
+  slug: string;
+  hostToken: string;
+}): Promise<boolean> {
+  const db = await readDb();
+  const idx = db.capsules.findIndex((c) => c.slug === input.slug);
+  if (idx === -1) return false;
+
+  const target = db.capsules[idx];
+  if (!target.host_token || target.host_token !== input.hostToken) {
+    throw new Error("FORBIDDEN_HOST");
+  }
+
+  const capsulePhotos = db.photos.filter((p) => p.capsule_id === target.id);
+  for (const photo of capsulePhotos) {
+    try {
+      const fullPath = resolveSafeUploadPath(photo.r2_key);
+      await fs.unlink(fullPath);
+    } catch {
+      // Ignore missing local files
+    }
+  }
+
+  db.photos = db.photos.filter((p) => p.capsule_id !== target.id);
+  db.capsules.splice(idx, 1);
+  await writeDb(db);
+  return true;
+}

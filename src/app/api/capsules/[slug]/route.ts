@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   isSupabaseConfigured,
+  localDeleteCapsule,
   localGetCapsuleBySlug,
   localGetPhotoStats,
   localUpdateCapsuleRevealAt,
 } from "@/lib/local-store";
+import { deleteSupabaseObjects } from "@/lib/supabase-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -235,6 +237,105 @@ export async function PATCH(
     });
   } catch (err) {
     console.error("PATCH /api/capsules/[slug] error:", err);
+    return NextResponse.json(
+      { error: "Sunucu hatası oluştu." },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * Host-only permanent capsule & storage deletion.
+ */
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { slug } = await context.params;
+    const cleanSlug = slug?.trim().toLowerCase();
+    const body = await request.json().catch(() => null);
+    const hostToken =
+      typeof body?.hostToken === "string" ? body.hostToken.trim() : "";
+
+    if (!cleanSlug || !hostToken) {
+      return NextResponse.json(
+        { error: "Geçersiz silme isteği." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      try {
+        const deleted = await localDeleteCapsule({ slug: cleanSlug, hostToken });
+        if (!deleted) {
+          return NextResponse.json(
+            { error: "Kapsül bulunamadı." },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({ deleted: true });
+      } catch (err) {
+        if (err instanceof Error && err.message === "FORBIDDEN_HOST") {
+          return NextResponse.json(
+            { error: "Bu kapsülü yalnızca ev sahibi silebilir." },
+            { status: 403 }
+          );
+        }
+        throw err;
+      }
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: existing, error: lookupError } = await supabase
+      .from("capsules")
+      .select("id, host_token")
+      .eq("slug", cleanSlug)
+      .maybeSingle();
+
+    if (lookupError || !existing) {
+      return NextResponse.json(
+        { error: "Kapsül bulunamadı." },
+        { status: 404 }
+      );
+    }
+
+    if (!existing.host_token || existing.host_token !== hostToken) {
+      return NextResponse.json(
+        { error: "Bu kapsülü yalnızca ev sahibi silebilir." },
+        { status: 403 }
+      );
+    }
+
+    const { data: photoRows } = await supabase
+      .from("photos")
+      .select("r2_key")
+      .eq("capsule_id", existing.id);
+
+    const keys = (photoRows ?? [])
+      .map((p) => p.r2_key)
+      .filter((k): k is string => typeof k === "string" && k.length > 0);
+
+    if (keys.length > 0) {
+      await deleteSupabaseObjects(keys).catch(() => {});
+    }
+
+    const { error: deleteError } = await supabase
+      .from("capsules")
+      .delete()
+      .eq("id", existing.id);
+
+    if (deleteError) {
+      console.error("DELETE capsule error:", deleteError);
+      return NextResponse.json(
+        { error: "Kapsül silinemedi." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ deleted: true });
+  } catch (err) {
+    console.error("DELETE /api/capsules/[slug] error:", err);
     return NextResponse.json(
       { error: "Sunucu hatası oluştu." },
       { status: 500 }

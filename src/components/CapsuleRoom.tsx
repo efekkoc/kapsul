@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
 import {
   getHostToken,
@@ -24,6 +25,7 @@ export function CapsuleRoom({
   initialCapsule,
   initialServerNow,
 }: CapsuleRoomProps) {
+  const router = useRouter();
   const { showToast } = useToast();
 
   const [capsule, setCapsule] = useState<CapsuleRecord>(initialCapsule);
@@ -53,6 +55,8 @@ export function CapsuleRoom({
   );
   const [guestLoaded, setGuestLoaded] = useState(false);
   const [shotsUsed, setShotsUsed] = useState<number>(0);
+  const [totalPhotos, setTotalPhotos] = useState<number>(0);
+  const [participantCount, setParticipantCount] = useState<number>(0);
 
   // Load saved guest identity, host token, PIN state & remember capsule in device history
   useEffect(() => {
@@ -101,6 +105,12 @@ export function CapsuleRoom({
         if (typeof data.guestShotsUsed === "number") {
           setShotsUsed(data.guestShotsUsed);
         }
+        if (typeof data.totalPhotos === "number") {
+          setTotalPhotos(data.totalPhotos);
+        }
+        if (typeof data.participantCount === "number") {
+          setParticipantCount(data.participantCount);
+        }
         if (data.isRevealed) {
           setRemainingMs(0);
           setIsRevealed(true);
@@ -111,8 +121,10 @@ export function CapsuleRoom({
     }
 
     syncGuestState();
+    const poll = setInterval(syncGuestState, 15000);
     return () => {
       cancelled = true;
+      clearInterval(poll);
     };
   }, [guest, capsule.slug, capsule.reveal_at, isRevealed]);
 
@@ -194,8 +206,21 @@ export function CapsuleRoom({
           guest={guest}
           hostToken={hostToken}
           shotsUsed={shotsUsed}
+          totalPhotos={totalPhotos}
+          participantCount={participantCount}
           remainingMs={remainingMs}
-          onShotRecorded={(newShotsUsed) => setShotsUsed(newShotsUsed)}
+          onShotRecorded={(newShotsUsed) => {
+            setShotsUsed((prev) => {
+              if (newShotsUsed > prev) {
+                setTotalPhotos((t) => t + (newShotsUsed - prev));
+                setParticipantCount((p) => Math.max(1, p));
+              }
+              return newShotsUsed;
+            });
+          }}
+          onCapsuleDeleted={() => {
+            router.push("/");
+          }}
           onCapsuleUpdated={(updatedCapsule, serverNow) => {
             clockOffsetMsRef.current =
               new Date(serverNow).getTime() - Date.now();

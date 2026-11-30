@@ -6,6 +6,7 @@ import {
   CameraOff,
   Check,
   Clock,
+  Download,
   Lock,
   QrCode,
   RefreshCw,
@@ -15,6 +16,9 @@ import {
   Sparkles,
   Square,
   SwitchCamera,
+  Timer,
+  Trash2,
+  Users,
   Video,
   Volume2,
   VolumeX,
@@ -32,15 +36,19 @@ import {
 import { playDisposableShutterSound } from "@/lib/camera-sound";
 import { QrCodeCard } from "@/components/QrCodeCard";
 import { useToast } from "@/components/Toast";
+import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 interface CameraViewfinderProps {
   capsule: CapsuleRecord;
   guest: GuestIdentity;
   hostToken?: string | null;
   shotsUsed: number;
+  totalPhotos?: number;
+  participantCount?: number;
   remainingMs: number;
   onShotRecorded: (newShotsUsed: number) => void;
   onCapsuleUpdated?: (updatedCapsule: CapsuleRecord, serverNow: string) => void;
+  onCapsuleDeleted?: () => void;
   onRevealReached: () => void;
 }
 
@@ -79,9 +87,12 @@ export function CameraViewfinder({
   guest,
   hostToken,
   shotsUsed,
+  totalPhotos = 0,
+  participantCount = 0,
   remainingMs,
   onShotRecorded,
   onCapsuleUpdated,
+  onCapsuleDeleted,
   onRevealReached,
 }: CameraViewfinderProps) {
   const { showToast } = useToast();
@@ -124,6 +135,10 @@ export function CameraViewfinder({
   const [selfieFlashActive, setSelfieFlashActive] = useState<boolean>(false);
   const [showHostModal, setShowHostModal] = useState<boolean>(false);
   const [hostActionLoading, setHostActionLoading] = useState<boolean>(false);
+  const [confirmDeleteCapsule, setConfirmDeleteCapsule] = useState<boolean>(false);
+  const [timerSeconds, setTimerSeconds] = useState<0 | 3 | 10>(0);
+  const [timerCountdown, setTimerCountdown] = useState<number | null>(null);
+  const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [filmStock, setFilmStock] = useState<FilmStockId>("kodak_gold");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
@@ -149,6 +164,10 @@ export function CameraViewfinder({
   const isOutOfShots = shotsRemaining <= 0;
 
   const stopCamera = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
     if (recordTimerRef.current) {
       clearInterval(recordTimerRef.current);
       recordTimerRef.current = null;
@@ -371,6 +390,42 @@ export function CameraViewfinder({
     }
   }
 
+  async function handleHostDeleteCapsule() {
+    if (!hostToken || hostActionLoading) return;
+    setHostActionLoading(true);
+    try {
+      const res = await fetch(
+        `/api/capsules/${encodeURIComponent(capsule.slug)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hostToken }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Kapsül silinemedi.", "error");
+        return;
+      }
+      setShowHostModal(false);
+      setConfirmDeleteCapsule(false);
+      showToast("Kapsül ve tüm fotoğraflar kalıcı olarak silindi.", "success");
+      onCapsuleDeleted?.();
+    } catch {
+      showToast("Bağlantı hatası.", "error");
+    } finally {
+      setHostActionLoading(false);
+    }
+  }
+
+  function cancelSelfTimer() {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    setTimerCountdown(null);
+  }
+
   function scheduleZoomWheelClose() {
     if (zoomWheelCloseTimerRef.current) {
       clearTimeout(zoomWheelCloseTimerRef.current);
@@ -541,16 +596,7 @@ export function CameraViewfinder({
     }
   }
 
-  async function handleShutterPress() {
-    if (captureMode === "video") {
-      if (isRecording) {
-        stopVideoRecording();
-      } else {
-        startVideoRecording();
-      }
-      return;
-    }
-
+  async function executePhotoCapture() {
     if (
       isProcessingFrame ||
       pendingShot ||
@@ -606,6 +652,51 @@ export function CameraViewfinder({
       setSelfieFlashActive(false);
       setIsProcessingFrame(false);
     }
+  }
+
+  async function handleShutterPress() {
+    if (captureMode === "video") {
+      if (isRecording) {
+        stopVideoRecording();
+      } else {
+        startVideoRecording();
+      }
+      return;
+    }
+
+    // If countdown is already running, tapping shutter cancels it
+    if (timerCountdown !== null) {
+      cancelSelfTimer();
+      showToast("Zamanlayıcı iptal edildi.", "info", 1400);
+      return;
+    }
+
+    if (
+      isProcessingFrame ||
+      pendingShot ||
+      isOutOfShots ||
+      !cameraReady ||
+      !videoRef.current
+    ) {
+      return;
+    }
+
+    if (timerSeconds > 0) {
+      let left: number = timerSeconds;
+      setTimerCountdown(left);
+      timerIntervalRef.current = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          cancelSelfTimer();
+          void executePhotoCapture();
+        } else {
+          setTimerCountdown(left);
+        }
+      }, 1000);
+      return;
+    }
+
+    await executePhotoCapture();
   }
 
   const shutterPressRef = useRef<() => void>(() => {});
@@ -822,6 +913,21 @@ export function CameraViewfinder({
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
             REC 00:{String(recordSeconds).padStart(2, "0")} / 00:0
             {MAX_VIDEO_SECONDS}
+          </div>
+        )}
+
+        {/* Giant 3s / 10s Self-Timer Countdown Overlay */}
+        {timerCountdown !== null && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/25">
+            <span
+              key={timerCountdown}
+              className="font-mono text-[120px] font-bold leading-none text-white drop-shadow-[0_10px_40px_rgba(0,0,0,0.85)]"
+            >
+              {timerCountdown}
+            </span>
+            <span className="mt-2 rounded-full border border-white/20 bg-black/55 px-3 py-1 font-mono text-[11px] tracking-widest text-zinc-200 backdrop-blur-xl">
+              İPTAL İÇİN DEKLANŞÖRE BAS
+            </span>
           </div>
         )}
 
@@ -1124,7 +1230,7 @@ export function CameraViewfinder({
               <h1 className="truncate text-base font-semibold tracking-tight text-white drop-shadow">
                 {capsule.title}
               </h1>
-              <div className="mt-1 flex items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleDownloadReminder}
@@ -1137,6 +1243,14 @@ export function CameraViewfinder({
                   </span>
                   <BellRing className="h-3 w-3 text-zinc-400" />
                 </button>
+
+                {totalPhotos > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/50 px-2.5 py-1 font-mono text-[10px] text-zinc-200 backdrop-blur-xl">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                    <Users className="h-2.5 w-2.5 text-zinc-400" />
+                    {Math.max(1, participantCount)} kişi · {totalPhotos} poz
+                  </span>
+                )}
 
                 {pendingUploads > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-xl">
@@ -1151,6 +1265,35 @@ export function CameraViewfinder({
               <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
                 {shotsRemaining}/{capsule.max_shots}
               </div>
+              {!isOutOfShots && captureMode === "photo" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelSelfTimer();
+                    setTimerSeconds((prev) => {
+                      const next: 0 | 3 | 10 =
+                        prev === 0 ? 3 : prev === 3 ? 10 : 0;
+                      showToast(
+                        next === 0
+                          ? "Zamanlayıcı kapalı"
+                          : `Zamanlayıcı: ${next} saniye`,
+                        "info",
+                        1400
+                      );
+                      return next;
+                    });
+                  }}
+                  aria-label="Zamanlayıcı"
+                  className={`flex h-8 items-center justify-center gap-1 rounded-full border px-2 font-mono text-[10px] font-semibold backdrop-blur-xl transition active:scale-90 ${
+                    timerSeconds > 0
+                      ? "border-white bg-white text-zinc-950"
+                      : "w-8 border-white/15 bg-black/55 px-0 text-zinc-300 hover:border-white/35 hover:text-white"
+                  }`}
+                >
+                  <Timer className="h-3.5 w-3.5" />
+                  {timerSeconds > 0 && <span>{timerSeconds}s</span>}
+                </button>
+              )}
               {!isOutOfShots && (
                 <button
                   type="button"
@@ -1410,6 +1553,44 @@ export function CameraViewfinder({
                 <Clock className="h-4 w-4" />
                 Süreyi +2 Saat Uzat
               </button>
+
+              <div className="my-1 border-t border-white/10" />
+
+              {!confirmDeleteCapsule ? (
+                <button
+                  type="button"
+                  disabled={hostActionLoading}
+                  onClick={() => setConfirmDeleteCapsule(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300 transition active:scale-95 hover:bg-rose-500/20 disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Kapsülü Kalıcı Sil
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 text-center">
+                  <p className="text-[11px] leading-relaxed text-rose-200">
+                    Tüm fotoğraflar ve kapsül kalıcı olarak silinir. Emin misin?
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={hostActionLoading}
+                      onClick={() => setConfirmDeleteCapsule(false)}
+                      className="flex-1 rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hostActionLoading}
+                      onClick={handleHostDeleteCapsule}
+                      className="flex-1 rounded-xl bg-rose-500 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-60"
+                    >
+                      Evet, Sil
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1449,6 +1630,29 @@ export function CameraViewfinder({
                 size={188}
                 label={`${capsule.max_shots} POZ · UYGULAMASIZ KATILIM`}
               />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const result = await downloadPrintableTableCard({
+                      url: window.location.href,
+                      title: capsule.title,
+                      hostName: capsule.created_by,
+                      maxShots: capsule.max_shots,
+                      revealAt: capsule.reveal_at,
+                    });
+                    if (result === "downloaded") {
+                      showToast("Masa kartı (A5 QR poster) indirildi!", "success");
+                    }
+                  } catch {
+                    showToast("Masa kartı oluşturulamadı.", "error");
+                  }
+                }}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-xs font-semibold text-white transition active:scale-95 hover:bg-white/[0.14]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Masa Kartı İndir (QR Poster)
+              </button>
             </div>
           </div>
         </div>
