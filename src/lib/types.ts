@@ -15,9 +15,16 @@ export interface PhotoRecord {
   guest_id: string;
   guest_name: string;
   r2_key: string;
+  audio_r2_key?: string | null;
   caption?: string | null;
   reactions?: Record<string, number> | null;
   created_at: string;
+}
+
+export interface HostParticipantStat {
+  guestName: string;
+  count: number;
+  lastShotAt: string;
 }
 
 export interface CapsuleDetailsResponse {
@@ -27,6 +34,7 @@ export interface CapsuleDetailsResponse {
   totalPhotos: number;
   participantCount: number;
   guestShotsUsed: number;
+  participants?: HostParticipantStat[];
 }
 
 export interface RevealedPhoto {
@@ -34,6 +42,7 @@ export interface RevealedPhoto {
   guestId: string;
   guestName: string;
   url: string;
+  audioUrl?: string | null;
   mediaType?: "image" | "video";
   filmLabel?: string;
   caption?: string | null;

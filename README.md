@@ -30,13 +30,13 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
       </td>
       <td align="center" width="50%">
         <img src="docs/screenshots/desktop-share.jpg" alt="Kapsül Desktop Share & QR" width="100%" />
-        <br /><sub><b>2. Instant Link, Party QR Code & Calendar Reminder</b></sub>
+        <br /><sub><b>2. Instant Link, Party QR Code & Printable A5 Table Card</b></sub>
       </td>
     </tr>
     <tr>
       <td align="center" width="50%">
         <img src="docs/screenshots/desktop-camera.png" alt="Kapsül Desktop Camera Viewfinder" width="100%" />
-        <br /><sub><b>3. Live 35mm Viewfinder, 5 Analog Stocks & Super 8 Video</b></sub>
+        <br /><sub><b>3. 60fps 35mm Viewfinder, 5 Analog Stocks & Super 8 Video</b></sub>
       </td>
       <td align="center" width="50%">
         <img src="docs/screenshots/desktop-gallery.jpg" alt="Kapsül Desktop Developed Roll" width="100%" />
@@ -74,31 +74,31 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 
 ## 🚀 Key Features
 
-### 1. Zero-Friction Event Capsules
-- **Instant Creation:** Set event title, host name, per-guest shot limit (`5 / 10 / 15 / 20`), reveal time presets (`Yarın 12:00`, `6 Saat Sonra`, `12 Saat Sonra`, or custom date/time stepper), and an **optional 4-digit PIN lock**.
-- **Party Sharing:** One-tap WhatsApp invite, copyable link, live **Party QR Code**, and native **`.ics` Calendar Reminder** so guests get notified the exact minute the film develops.
-- **Device History (`Kapsüllerim`):** Locally persisted history of created and joined capsules without requiring accounts or logins.
+### 1. Zero-Friction Event Capsules & Sharing
+- **Instant Creation:** Event title, host name, per-guest shot limit (`5 / 10 / 15 / 20`), reveal time presets (`Yarın 12:00`, `6 Saat Sonra`, `12 Saat Sonra`, or custom 1-by-1 date/time stepper), and **optional 4-digit PIN lock**.
+- **Dynamic WhatsApp / Social OG Cards:** Every `/c/[slug]` link generates a custom `1200×630` Monochrome Editorial preview image featuring the event title, host name, shot limit, and reveal time.
+- **Printable A5 QR Table Card (`1240×1754` PNG):** One-click printable wedding/party poster with large QR code, optional PIN badge, and instructions.
+- **Party Sharing & PWA:** One-tap WhatsApp invite, native `.ics` calendar reminder, `Kapsüllerim` device history, `TR / EN` instant language switcher, and full **iOS/Android PWA** install guide with custom PNG app icons.
 
-### 2. Tactile 35mm Disposable Camera & Super 8 Video
-- **Live Camera Only:** Direct `getUserMedia` viewfinder — **no gallery uploads**, keeping every frame authentic to the moment.
-- **5 Real Analog Film Stocks (Client-Side Canvas Pipeline):**
-  - `GOLD` — **Kodak Gold 200** (warm golden highlights, classic 35mm grain & retro glowing date stamp)
-  - `PORTRA` — **Kodak Portra 400** (soft editorial skin tones & balanced contrast)
-  - `B&W` — **Ilford HP5** (high-contrast monochrome film grain)
-  - `800T` — **CineStill 800T** (tungsten night halation & cool cinema shadows)
-  - `SIZINTI` — **35mm Light Leak** (authentic warm analog light leak overlay)
-- **Super 8 Video Mode (`8sn`):** Capture 8-second retro video clips (`video/mp4` on iOS Safari, `video/webm` on Chrome/Android).
-- **Precision Camera Controls:** Apple-style expandable arc zoom wheel (`1.0x – 4.0x` / `24MM – 96MM`) with hardware zoom detection, pinch-to-zoom, rear LED torch & front warm screen selfie flash, Web Audio mechanical shutter + film advance sound, and automatic single-camera flip hiding on desktop.
-- **Optimistic Zero-Latency Approval:** Preview each frame (`Tekrar Çek` without spending a shot vs. `Zarfa Gönder`), with instant iOS-style corner docking animation and background upload.
-- **Host-Only Darkroom Controls:** Verified via per-capsule `hostToken` to trigger **early film reveal (`Filmi Şimdi Yıka`)** or **extend deadline (`+2 Saat Uzat`)**.
+### 2. 60fps 35mm Disposable Camera, Double Exposure & Offline Mode
+- **Live Camera Only (60fps GPU Viewfinder):** Direct `getUserMedia` viewfinder — **no gallery uploads**, keeping every frame authentic to the moment.
+- **5 Optical Analog Film Stocks:**
+  - `GOLD` — **Kodak Gold 200** (warm golden highlights, amber glow & retro date stamp)
+  - `PORTRA` — **Kodak Portra 400** (editorial matte blacks & creamy pastel skin tones)
+  - `B&W` — **Ilford HP5 Plus** (high-contrast silver monochrome grain)
+  - `800T` — **CineStill 800T** (tungsten cyan shadows & red-orange halation)
+  - `SIZINTI` — **35mm Işık Sızıntısı** (authentic warm analog light leak)
+- **35mm Double Exposure (`ÇİFT POZ / 2X`):** Shoot frame 1 (displayed as a translucent viewfinder ghost), compose frame 2 on top, and blend both into a single artistic 35mm frame (uses only 1 shot).
+- **Super 8 Video (`8sn`) & Pro Controls:** 8-second video clips (`video/mp4` / `video/webm`), Apple-style `1.0x–4.0x` arc zoom wheel (`24MM–96MM`), pinch-to-zoom, tap-to-focus reticle, **iPhone-style Sun EV exposure slider (`-2.0` to `+2.0`)**, **3s / 10s Self-Timer**, `3×3` grid, rear LED torch & front warm screen selfie flash, Web Audio shutter sound, and `Space` / Volume key shutter support.
+- **Offline IndexedDB Queue:** Captures taken in clubs, basements, or festivals without signal are safely queued in IndexedDB and auto-uploaded the instant connectivity returns.
+- **Host Live Dashboard & Lock Screen:** Live roll counter (`X kişi · Y poz`), interactive **"Shake Darkroom Envelope"** waiting experience when shots run out, and host-only controls to view **live per-guest shot counts**, trigger **early reveal**, **extend +2 hours**, or **permanently delete** the capsule.
 
-### 3. Darkroom Reveal, Polaroids & Social Exports
-- **Film Envelope Unboxing Ritual:** Full-screen 35mm film envelope animation with Canvas confetti reveal when `now >= reveal_at`.
-- **Interactive Physical Polaroids:** Tilted, taped Polaroid cards with guest filters, per-guest serialized emoji reactions (`❤️`, `🔥`, `😂`), and author memory captions.
-- **Darkroom Lab Report:** Automatic event summary featuring total shots, participant count, first/last capture timestamps, *"Gecenin Fotoğrafçısı"* MVP, and most-liked frame spotlight.
-- **2K Lossless Story Maker (`1440×2560` PNG):** Pick 1–6 photos, choose from 3 editorial templates (`Polaroid`, `Film Şeridi`, `Dergi`) with live 9:16 preview, and save straight to Photos via Web Share API.
-- **Gecenin Reels'i (9:16 Video Recap):** Client-side Canvas + `MediaRecorder` slideshow export with Ken Burns motion and 35mm flash transitions.
-- **Bulk Export:** Native iOS/Android Save to Photos or full-roll `.zip` archive download.
+### 3. Darkroom Reveal, Voice Memories, TV Mode & Exports
+- **Film Envelope Unboxing Ritual:** Full-screen 35mm film envelope animation with Canvas silver confetti burst when `now >= reveal_at`.
+- **Interactive Physical Polaroids + Voice Memory Notes:** Tilted, taped Polaroid cards with guest filters, serialized emoji reactions (`❤️`, `🔥`, `😂`), author captions, and **8-second Voice Memory Notes (`🎙️`)** playable directly on each Polaroid.
+- **Host Photo Moderation:** Hosts can remove unwanted/accidental frames individually from the revealed gallery and storage.
+- **Fullscreen TV / Cinema Slideshow:** Auto-advancing dark cinema slideshow player with blurred ambient backdrop, progress bar, video playback, keyboard shortcuts, and fullscreen mode for living-room TVs & projectors.
+- **Darkroom Lab Report & Exports:** Event MVP stats, **2K Lossless Story Maker (`1440×2560` PNG)** with 3 templates & live preview, **Gecenin Reels'i (9:16 video recap)**, **35mm Darkroom Contact Sheet (`1600px` sprocketed film strip poster)**, and native Save to Photos / `.zip` archive download.
 
 ---
 
@@ -109,10 +109,10 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 | **Framework** | Next.js 15 (App Router), React 19, TypeScript |
 | **Styling & Motion** | Tailwind CSS v4, Monochrome Editorial Glass UI, 720p Ping-Pong Bokeh Ambient Loop |
 | **Database** | Supabase PostgreSQL with Row Level Security (RLS) & atomic DB trigger (`trg_enforce_photo_constraints`) |
-| **Media Storage** | 3-tier hybrid storage adapter (Cloudflare R2 → Supabase Private Storage Bucket → Local dev fallback) with short-lived signed URLs |
-| **Time-Lock Enforcement** | Server-side UTC timestamp validation; photo URLs are **never** exposed before `reveal_at` |
-| **Client-Side Media Engine** | HTML5 Canvas 35mm film processor, Web Audio API shutter synth, `MediaRecorder`, `JSZip`, QR generator |
-| **Deployment & SEO** | Vercel Production (`https://www.kapsulcam.com.tr`), dynamic `sitemap.xml`, `robots.txt`, Open Graph & JSON-LD |
+| **Media Storage** | 3-tier hybrid storage adapter (Cloudflare R2 → Supabase Private Storage Bucket → Local dev fallback) with short-lived signed URLs for photos, videos & voice notes |
+| **Offline Resilience** | IndexedDB persistent shot queue with automatic online sync |
+| **Client-Side Media Engine** | HTML5 Canvas 35mm film processor & double exposure compositor, Web Audio API shutter synth, `MediaRecorder`, `JSZip`, QR & Contact Sheet generators |
+| **Deployment & SEO** | Vercel Production (`https://www.kapsulcam.com.tr`), dynamic OG images, `sitemap.xml`, `robots.txt` & JSON-LD |
 
 ---
 

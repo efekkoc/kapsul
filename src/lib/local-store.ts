@@ -233,10 +233,12 @@ export async function localUpdatePhotoMeta(input: {
   photoId: string;
   guestId?: string;
   caption?: string;
+  audioR2Key?: string;
   reactionEmoji?: string;
 }): Promise<{
   id: string;
   caption: string | null;
+  audio_r2_key: string | null;
   reactions: Record<string, number>;
   myReactions: string[];
 } | null> {
@@ -249,6 +251,13 @@ export async function localUpdatePhotoMeta(input: {
       throw new Error("FORBIDDEN_CAPTION");
     }
     photo.caption = input.caption.trim().slice(0, 80) || null;
+  }
+
+  if (typeof input.audioR2Key === "string") {
+    if (!input.guestId || photo.guest_id !== input.guestId) {
+      throw new Error("FORBIDDEN_CAPTION");
+    }
+    photo.audio_r2_key = input.audioR2Key.trim() || null;
   }
 
   const raw = (photo.reactions ?? {}) as Record<string, unknown>;
@@ -287,6 +296,7 @@ export async function localUpdatePhotoMeta(input: {
   return {
     id: photo.id,
     caption: photo.caption ?? null,
+    audio_r2_key: photo.audio_r2_key ?? null,
     reactions: counts,
     myReactions: input.guestId ? byGuest[input.guestId] ?? [] : [],
   };

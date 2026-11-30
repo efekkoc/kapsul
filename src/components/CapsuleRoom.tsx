@@ -2,7 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CapsuleRecord, GuestIdentity } from "@/lib/types";
+import type {
+  CapsuleRecord,
+  GuestIdentity,
+  HostParticipantStat,
+} from "@/lib/types";
 import {
   getHostToken,
   getSavedGuestForCapsule,
@@ -57,6 +61,7 @@ export function CapsuleRoom({
   const [shotsUsed, setShotsUsed] = useState<number>(0);
   const [totalPhotos, setTotalPhotos] = useState<number>(0);
   const [participantCount, setParticipantCount] = useState<number>(0);
+  const [participants, setParticipants] = useState<HostParticipantStat[]>([]);
 
   // Load saved guest identity, host token, PIN state & remember capsule in device history
   useEffect(() => {
@@ -85,10 +90,13 @@ export function CapsuleRoom({
 
     async function syncGuestState() {
       try {
+        const hostQs = hostToken
+          ? `&hostToken=${encodeURIComponent(hostToken)}`
+          : "";
         const res = await fetch(
           `/api/capsules/${encodeURIComponent(
             capsule.slug
-          )}?guestId=${encodeURIComponent(guest!.guestId)}`,
+          )}?guestId=${encodeURIComponent(guest!.guestId)}${hostQs}`,
           { cache: "no-store" }
         );
         if (!res.ok) return;
@@ -111,6 +119,9 @@ export function CapsuleRoom({
         if (typeof data.participantCount === "number") {
           setParticipantCount(data.participantCount);
         }
+        if (Array.isArray(data.participants)) {
+          setParticipants(data.participants as HostParticipantStat[]);
+        }
         if (data.isRevealed) {
           setRemainingMs(0);
           setIsRevealed(true);
@@ -126,7 +137,7 @@ export function CapsuleRoom({
       cancelled = true;
       clearInterval(poll);
     };
-  }, [guest, capsule.slug, capsule.reveal_at, isRevealed]);
+  }, [guest, hostToken, capsule.slug, capsule.reveal_at, isRevealed]);
 
   // Live 1-second countdown ticker with automatic transition to Gallery Mode at zero
   useEffect(() => {
@@ -208,6 +219,7 @@ export function CapsuleRoom({
           shotsUsed={shotsUsed}
           totalPhotos={totalPhotos}
           participantCount={participantCount}
+          participants={participants}
           remainingMs={remainingMs}
           onShotRecorded={(newShotsUsed) => {
             setShotsUsed((prev) => {

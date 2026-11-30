@@ -14,12 +14,14 @@ export const runtime = "nodejs";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 12 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "image/webp",
   "image/jpeg",
   "video/mp4",
   "video/webm",
 ]);
+const ALLOWED_AUDIO_TYPES = new Set(["audio/mp4", "audio/webm", "audio/ogg"]);
 const ALLOWED_FILMS = new Set([
   "kodak_gold",
   "portra_400",
@@ -41,6 +43,7 @@ export async function POST(request: Request) {
 
     const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
     const guestId = typeof body.guestId === "string" ? body.guestId.trim() : "";
+    const purpose = body.purpose === "voice_note" ? "voice_note" : "shot";
     const contentType =
       typeof body.contentType === "string" ? body.contentType.trim() : "";
     const rawFilmStock =
@@ -59,25 +62,40 @@ export async function POST(request: Request) {
 
     const baseContentType = contentType.split(";")[0].trim();
 
-    if (!ALLOWED_TYPES.has(baseContentType)) {
-      return NextResponse.json(
-        { error: "Yalnızca WebP, JPEG, MP4 veya WebM desteklenir." },
-        { status: 400 }
-      );
-    }
+    if (purpose === "voice_note") {
+      if (!ALLOWED_AUDIO_TYPES.has(baseContentType)) {
+        return NextResponse.json(
+          { error: "Yalnızca MP4, WebM veya OGG ses kaydı desteklenir." },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_AUDIO_BYTES) {
+        return NextResponse.json(
+          { error: "Ses notu en fazla 2 MB olabilir." },
+          { status: 400 }
+        );
+      }
+    } else {
+      if (!ALLOWED_TYPES.has(baseContentType)) {
+        return NextResponse.json(
+          { error: "Yalnızca WebP, JPEG, MP4 veya WebM desteklenir." },
+          { status: 400 }
+        );
+      }
 
-    const isVideo = baseContentType.startsWith("video/");
-    const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+      const isVideo = baseContentType.startsWith("video/");
+      const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
 
-    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
-      return NextResponse.json(
-        {
-          error: isVideo
-            ? "Video boyutu en fazla 12 MB olabilir."
-            : "Fotoğraf boyutu izin verilen sınırı aşıyor.",
-        },
-        { status: 400 }
-      );
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
+        return NextResponse.json(
+          {
+            error: isVideo
+              ? "Video boyutu en fazla 12 MB olabilir."
+              : "Fotoğraf boyutu izin verilen sınırı aşıyor.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     let capsule: { id: string; max_shots: number; reveal_at: string } | null = null;
@@ -132,18 +150,20 @@ export async function POST(request: Request) {
       );
     }
 
-    if (Date.now() >= new Date(capsule.reveal_at).getTime()) {
-      return NextResponse.json(
-        { error: "Film zaten yıkandı! Artık yeni poz çekilemez." },
-        { status: 403 }
-      );
-    }
+    if (purpose !== "voice_note") {
+      if (Date.now() >= new Date(capsule.reveal_at).getTime()) {
+        return NextResponse.json(
+          { error: "Film zaten yıkandı! Artık yeni poz çekilemez." },
+          { status: 403 }
+        );
+      }
 
-    if (shotsUsed >= capsule.max_shots) {
-      return NextResponse.json(
-        { error: "Tüm poz haklarını kullandın. Filmin yıkanmasını bekle!" },
-        { status: 403 }
-      );
+      if (shotsUsed >= capsule.max_shots) {
+        return NextResponse.json(
+          { error: "Tüm poz haklarını kullandın. Filmin yıkanmasını bekle!" },
+          { status: 403 }
+        );
+      }
     }
 
     const photoId = randomUUID();
@@ -152,10 +172,15 @@ export async function POST(request: Request) {
         ? "webp"
         : baseContentType === "image/jpeg"
           ? "jpg"
-          : baseContentType === "video/mp4"
+          : baseContentType === "video/mp4" || baseContentType === "audio/mp4"
             ? "mp4"
-            : "webm";
-    const r2Key = `capsules/${capsule.id}/${photoId}__${filmStock}.${ext}`;
+            : baseContentType === "audio/ogg"
+              ? "ogg"
+              : "webm";
+    const r2Key =
+      purpose === "voice_note"
+        ? `capsules/${capsule.id}/audio-${photoId}.${ext}`
+        : `capsules/${capsule.id}/${photoId}__${filmStock}.${ext}`;
 
     const uploadUrl = isR2Configured()
       ? await createPresignedUploadUrl({

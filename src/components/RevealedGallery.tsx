@@ -18,6 +18,7 @@ import {
   Instagram,
   LayoutGrid,
   Maximize2,
+  Mic,
   Minimize2,
   PartyPopper,
   Pause,
@@ -25,10 +26,12 @@ import {
   Play,
   RefreshCw,
   Sparkles,
+  Square,
   Trash2,
   Trophy,
   Tv,
   Users,
+  Volume2,
   X,
 } from "lucide-react";
 import type {
@@ -99,6 +102,25 @@ function guessMimeFromExt(ext: string): string {
   if (ext === "webm") return "video/webm";
   if (ext === "jpg") return "image/jpeg";
   return "image/webp";
+}
+
+function pickSupportedAudioMime(): "audio/mp4" | "audio/webm" | "audio/ogg" | null {
+  if (typeof MediaRecorder === "undefined") return null;
+  const candidates: Array<{
+    test: string;
+    base: "audio/mp4" | "audio/webm" | "audio/ogg";
+  }> = [
+    { test: "audio/mp4", base: "audio/mp4" },
+    { test: "audio/webm;codecs=opus", base: "audio/webm" },
+    { test: "audio/webm", base: "audio/webm" },
+    { test: "audio/ogg;codecs=opus", base: "audio/ogg" },
+  ];
+  for (const item of candidates) {
+    if (MediaRecorder.isTypeSupported(item.test)) {
+      return item.base;
+    }
+  }
+  return "audio/webm";
 }
 
 /**
@@ -217,6 +239,21 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     null
   );
   const [isExportingContactSheet, setIsExportingContactSheet] = useState(false);
+  const [recordingVoicePhotoId, setRecordingVoicePhotoId] = useState<string | null>(
+    null
+  );
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [uploadingVoicePhotoId, setUploadingVoicePhotoId] = useState<string | null>(
+    null
+  );
+  const [playingVoicePhotoId, setPlayingVoicePhotoId] = useState<string | null>(
+    null
+  );
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const [showSlideshow, setShowSlideshow] = useState<boolean>(false);
   const [slideshowIndex, setSlideshowIndex] = useState<number>(0);
   const [slideshowPlaying, setSlideshowPlaying] = useState<boolean>(true);
@@ -503,6 +540,191 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       }
     });
     reactionQueueRef.current.set(photoId, nextChain);
+  }
+
+  function stopVoiceRecordingCleanup() {
+    if (voiceTimerRef.current) {
+      clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((t) => t.stop());
+      voiceStreamRef.current = null;
+    }
+    setRecordingVoicePhotoId(null);
+    setVoiceSeconds(0);
+  }
+
+  async function handleToggleVoiceRecord(photoId: string) {
+    if (recordingVoicePhotoId === photoId) {
+      if (
+        voiceRecorderRef.current &&
+        voiceRecorderRef.current.state === "recording"
+      ) {
+        voiceRecorderRef.current.stop();
+      }
+      return;
+    }
+
+    if (recordingVoicePhotoId || uploadingVoicePhotoId) return;
+
+    const mimeType = pickSupportedAudioMime();
+    if (!mimeType || !navigator.mediaDevices?.getUserMedia) {
+      showToast(
+        isEn
+          ? "Voice recording is not supported on this browser."
+          : "Tarayıcın ses kaydını desteklemiyor.",
+        "error"
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      voiceChunksRef.current = [];
+
+      const recorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported(mimeType) ? mimeType : undefined,
+      });
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const finalMime = (recorder.mimeType?.split(";")[0] || mimeType) as
+          | "audio/mp4"
+          | "audio/webm"
+          | "audio/ogg";
+        const blob = new Blob(voiceChunksRef.current, { type: finalMime });
+        voiceChunksRef.current = [];
+        stopVoiceRecordingCleanup();
+
+        if (blob.size < 400) return;
+
+        setUploadingVoicePhotoId(photoId);
+        try {
+          const gid = getOrCreateGuestId();
+          const urlRes = await fetch("/api/upload-url", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              purpose: "voice_note",
+              slug: capsule.slug,
+              guestId: gid,
+              contentType: finalMime,
+              fileSize: blob.size,
+            }),
+          });
+          const urlPayload = await urlRes.json();
+          if (!urlRes.ok) {
+            throw new Error(urlPayload.error || "Ses yükleme izni alınamadı.");
+          }
+
+          const putRes = await fetch(urlPayload.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": finalMime },
+            body: blob,
+          });
+          if (!putRes.ok) {
+            throw new Error("Ses kaydı yüklenemedi.");
+          }
+
+          const patchRes = await fetch(
+            `/api/photos/${encodeURIComponent(photoId)}`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                guestId: gid,
+                audioR2Key: urlPayload.r2Key,
+              }),
+            }
+          );
+          if (!patchRes.ok) {
+            throw new Error("Ses notu kaydedilemedi.");
+          }
+
+          const localAudioUrl = URL.createObjectURL(blob);
+          setGallery((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              photos: prev.photos.map((p) =>
+                p.id === photoId ? { ...p, audioUrl: localAudioUrl } : p
+              ),
+            };
+          });
+          showToast(
+            isEn ? "Voice memory attached!" : "Sesli anı notu eklendi!",
+            "success",
+            2200
+          );
+        } catch (err) {
+          showToast(
+            err instanceof Error
+              ? err.message
+              : isEn
+                ? "Voice upload failed."
+                : "Ses notu yüklenemedi.",
+            "error"
+          );
+        } finally {
+          setUploadingVoicePhotoId(null);
+        }
+      };
+
+      voiceRecorderRef.current = recorder;
+      recorder.start(250);
+      setRecordingVoicePhotoId(photoId);
+      setVoiceSeconds(0);
+
+      let elapsed = 0;
+      voiceTimerRef.current = setInterval(() => {
+        elapsed += 1;
+        setVoiceSeconds(elapsed);
+        if (elapsed >= 8) {
+          if (
+            voiceRecorderRef.current &&
+            voiceRecorderRef.current.state === "recording"
+          ) {
+            voiceRecorderRef.current.stop();
+          }
+        }
+      }, 1000);
+    } catch {
+      stopVoiceRecordingCleanup();
+      showToast(
+        isEn
+          ? "Microphone permission denied."
+          : "Mikrofon izni verilmedi.",
+        "error"
+      );
+    }
+  }
+
+  function handleTogglePlayVoice(photo: RevealedPhoto) {
+    if (!photo.audioUrl) return;
+    if (playingVoicePhotoId === photo.id && voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      voiceAudioRef.current.currentTime = 0;
+      setPlayingVoicePhotoId(null);
+      return;
+    }
+
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+    }
+
+    const audio = new Audio(photo.audioUrl);
+    voiceAudioRef.current = audio;
+    setPlayingVoicePhotoId(photo.id);
+    audio.onended = () => setPlayingVoicePhotoId(null);
+    audio.onerror = () => setPlayingVoicePhotoId(null);
+    audio.play().catch(() => setPlayingVoicePhotoId(null));
   }
 
   async function handleSaveCaption(photoId: string) {
@@ -1383,23 +1605,92 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                         </div>
 
                         {isMine && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (editingCaptionPhotoId === photo.id) {
-                                setEditingCaptionPhotoId(null);
-                              } else {
-                                setCaptionDraft(photo.caption ?? "");
-                                setEditingCaptionPhotoId(photo.id);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-zinc-500 transition hover:bg-zinc-900/5 hover:text-zinc-900"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            {photo.caption ? "Düzenle" : "Not Ekle"}
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={uploadingVoicePhotoId === photo.id}
+                              onClick={() => handleToggleVoiceRecord(photo.id)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                                recordingVoicePhotoId === photo.id
+                                  ? "bg-rose-500 text-white animate-pulse"
+                                  : "text-zinc-500 hover:bg-zinc-900/5 hover:text-zinc-900"
+                              }`}
+                            >
+                              {recordingVoicePhotoId === photo.id ? (
+                                <>
+                                  <Square className="h-2.5 w-2.5 fill-white" />
+                                  {8 - voiceSeconds}sn
+                                </>
+                              ) : uploadingVoicePhotoId === photo.id ? (
+                                <span>...</span>
+                              ) : (
+                                <>
+                                  <Mic className="h-3 w-3" />
+                                  {photo.audioUrl
+                                    ? isEn
+                                      ? "Re-rec"
+                                      : "Ses"
+                                    : isEn
+                                      ? "Voice"
+                                      : "Ses Ekle"}
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingCaptionPhotoId === photo.id) {
+                                  setEditingCaptionPhotoId(null);
+                                } else {
+                                  setCaptionDraft(photo.caption ?? "");
+                                  setEditingCaptionPhotoId(photo.id);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-zinc-500 transition hover:bg-zinc-900/5 hover:text-zinc-900"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              {photo.caption
+                                ? isEn
+                                  ? "Edit"
+                                  : "Düzenle"
+                                : isEn
+                                  ? "Note"
+                                  : "Not Ekle"}
+                            </button>
+                          </div>
                         )}
                       </div>
+
+                      {/* Playable Voice Memory Pill if attached */}
+                      {photo.audioUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePlayVoice(photo)}
+                          className={`mt-2.5 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
+                            playingVoicePhotoId === photo.id
+                              ? "bg-zinc-900 text-white"
+                              : "bg-zinc-900/[0.06] text-zinc-800 hover:bg-zinc-900/10"
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            {playingVoicePhotoId === photo.id ? (
+                              <Pause className="h-3.5 w-3.5" />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5" />
+                            )}
+                            {playingVoicePhotoId === photo.id
+                              ? isEn
+                                ? "Playing voice memory..."
+                                : "Sesli anı çalıyor..."
+                              : isEn
+                                ? "Listen to voice memory"
+                                : "Sesli anıyı dinle"}
+                          </span>
+                          <span className="font-mono text-[10px] opacity-70">
+                            35MM AUDIO
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );

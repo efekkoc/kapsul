@@ -42,6 +42,7 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const guestId = searchParams.get("guestId")?.trim() || null;
+    const hostTokenParam = searchParams.get("hostToken")?.trim() || null;
 
     if (!isSupabaseConfigured()) {
       const capsule = await localGetCapsuleBySlug(cleanSlug);
@@ -66,7 +67,7 @@ export async function GET(
     const { data: capsule, error: capsuleError } = await supabase
       .from("capsules")
       .select(
-        "id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code"
+        "id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code, host_token"
       )
       .eq("slug", cleanSlug)
       .maybeSingle();
@@ -88,7 +89,7 @@ export async function GET(
 
     const { data: photoMeta, error: photoMetaError } = await supabase
       .from("photos")
-      .select("guest_id")
+      .select("guest_id, guest_name, created_at")
       .eq("capsule_id", capsule.id);
 
     if (photoMetaError) {
@@ -106,6 +107,37 @@ export async function GET(
       ? rows.filter((row) => row.guest_id === guestId).length
       : 0;
 
+    const isValidHost = Boolean(
+      hostTokenParam && capsule.host_token && hostTokenParam === capsule.host_token
+    );
+
+    let participants:
+      | { guestName: string; count: number; lastShotAt: string }[]
+      | undefined;
+
+    if (isValidHost) {
+      const map = new Map<
+        string,
+        { guestName: string; count: number; lastShotAt: string }
+      >();
+      for (const row of rows) {
+        const existing = map.get(row.guest_id);
+        if (existing) {
+          existing.count += 1;
+          if (row.created_at > existing.lastShotAt) {
+            existing.lastShotAt = row.created_at;
+          }
+        } else {
+          map.set(row.guest_id, {
+            guestName: row.guest_name,
+            count: 1,
+            lastShotAt: row.created_at,
+          });
+        }
+      }
+      participants = Array.from(map.values()).sort((a, b) => b.count - a.count);
+    }
+
     const now = new Date();
     const isRevealed = now.getTime() >= new Date(capsule.reveal_at).getTime();
 
@@ -116,6 +148,7 @@ export async function GET(
       totalPhotos,
       participantCount: uniqueGuests.size,
       guestShotsUsed,
+      ...(participants ? { participants } : {}),
     });
   } catch (err) {
     console.error("GET /api/capsules/[slug] error:", err);
@@ -309,11 +342,11 @@ export async function DELETE(
 
     const { data: photoRows } = await supabase
       .from("photos")
-      .select("r2_key")
+      .select("r2_key, audio_r2_key")
       .eq("capsule_id", existing.id);
 
     const keys = (photoRows ?? [])
-      .map((p) => p.r2_key)
+      .flatMap((p) => [p.r2_key, p.audio_r2_key])
       .filter((k): k is string => typeof k === "string" && k.length > 0);
 
     if (keys.length > 0) {

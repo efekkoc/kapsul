@@ -152,6 +152,17 @@ export async function GET(
             ? await createSupabaseSignedDownloadUrl(photo.r2_key, 900)
             : `/api/local-storage/${photo.r2_key}`;
 
+        const audioUrl = photo.audio_r2_key
+          ? useR2
+            ? await createPresignedDownloadUrl({
+                key: photo.audio_r2_key,
+                expiresInSeconds: 900,
+              })
+            : useSupabaseStorage
+              ? await createSupabaseSignedDownloadUrl(photo.audio_r2_key, 900)
+              : `/api/local-storage/${photo.audio_r2_key}`
+          : null;
+
         const isVideo = /\.(mp4|webm)$/.test(photo.r2_key);
         const rawReactions =
           (photo.reactions as Record<string, unknown> | null) ?? {};
@@ -163,6 +174,7 @@ export async function GET(
           guestId: photo.guest_id,
           guestName: photo.guest_name,
           url,
+          audioUrl,
           mediaType: isVideo ? "video" : "image",
           filmLabel: extractFilmLabelFromKey(photo.r2_key),
           caption: photo.caption ?? null,

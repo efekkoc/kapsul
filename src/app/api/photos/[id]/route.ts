@@ -52,6 +52,8 @@ export async function PATCH(
       typeof body.caption === "string"
         ? body.caption.trim().slice(0, 80)
         : undefined;
+    const audioR2Key =
+      typeof body.audioR2Key === "string" ? body.audioR2Key.trim() : undefined;
     const reactionEmoji =
       typeof body.reactionEmoji === "string"
         ? body.reactionEmoji.trim()
@@ -71,7 +73,7 @@ export async function PATCH(
       );
     }
 
-    if (caption === undefined && !reactionEmoji) {
+    if (caption === undefined && audioR2Key === undefined && !reactionEmoji) {
       return NextResponse.json(
         { error: "Güncellenecek alan belirtilmedi." },
         { status: 400 }
@@ -84,6 +86,7 @@ export async function PATCH(
           photoId,
           guestId,
           caption,
+          audioR2Key,
           reactionEmoji,
         });
         if (!updated) {
@@ -133,6 +136,7 @@ export async function PATCH(
 
     const updates: {
       caption?: string | null;
+      audio_r2_key?: string | null;
       reactions?: Record<string, unknown>;
     } = {};
 
@@ -144,6 +148,16 @@ export async function PATCH(
         );
       }
       updates.caption = caption.length > 0 ? caption : null;
+    }
+
+    if (audioR2Key !== undefined) {
+      if (!guestId || photo.guest_id !== guestId) {
+        return NextResponse.json(
+          { error: "Sadece kendi çektiğin fotoğrafa ses notu ekleyebilirsin." },
+          { status: 403 }
+        );
+      }
+      updates.audio_r2_key = audioR2Key.length > 0 ? audioR2Key : null;
     }
 
     const rawReactions =
@@ -174,7 +188,7 @@ export async function PATCH(
       .from("photos")
       .update(updates)
       .eq("id", photoId)
-      .select("id, caption, reactions")
+      .select("id, caption, audio_r2_key, reactions")
       .single();
 
     if (updateError || !updated) {
@@ -250,7 +264,7 @@ export async function DELETE(
     const supabase = getSupabaseAdmin();
     const { data: photo, error: fetchError } = await supabase
       .from("photos")
-      .select("id, capsule_id, r2_key")
+      .select("id, capsule_id, r2_key, audio_r2_key")
       .eq("id", photoId)
       .maybeSingle();
 
@@ -274,8 +288,11 @@ export async function DELETE(
       );
     }
 
-    if (photo.r2_key) {
-      await deleteSupabaseObjects([photo.r2_key]).catch(() => {});
+    const keysToRemove = [photo.r2_key, photo.audio_r2_key].filter(
+      (k): k is string => typeof k === "string" && k.length > 0
+    );
+    if (keysToRemove.length > 0) {
+      await deleteSupabaseObjects(keysToRemove).catch(() => {});
     }
 
     const { error: deleteError } = await supabase
