@@ -40,13 +40,25 @@ export function AmbientPingPongBg({
       }
     };
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        applySpeedAndPlay();
+      }
+    };
+
     applySpeedAndPlay();
     video.addEventListener("loadeddata", applySpeedAndPlay);
     video.addEventListener("canplay", applySpeedAndPlay);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pointerdown", applySpeedAndPlay, { passive: true });
+    window.addEventListener("touchstart", applySpeedAndPlay, { passive: true });
 
     return () => {
       video.removeEventListener("loadeddata", applySpeedAndPlay);
       video.removeEventListener("canplay", applySpeedAndPlay);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pointerdown", applySpeedAndPlay);
+      window.removeEventListener("touchstart", applySpeedAndPlay);
     };
   }, [playbackRate, src, videoError]);
 
