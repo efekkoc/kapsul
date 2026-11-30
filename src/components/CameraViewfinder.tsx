@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Download,
+  Grid3x3,
   Lock,
   QrCode,
   RefreshCw,
@@ -139,6 +140,16 @@ export function CameraViewfinder({
   const [timerSeconds, setTimerSeconds] = useState<0 | 3 | 10>(0);
   const [timerCountdown, setTimerCountdown] = useState<number | null>(null);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [focusPoint, setFocusPoint] = useState<{
+    id: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [filmBannerKey, setFilmBannerKey] = useState<number>(0);
+  const [showFilmBanner, setShowFilmBanner] = useState<boolean>(false);
+  const filmBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [filmStock, setFilmStock] = useState<FilmStockId>("kodak_gold");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
@@ -210,16 +221,18 @@ export function CameraViewfinder({
               facingMode: { ideal: mode },
               width: { ideal: 1920 },
               height: { ideal: 1440 },
+              frameRate: { ideal: 60, min: 30 },
             },
             audio: withAudio,
           });
         } catch {
-          // If microphone permission denied in video mode, fall back cleanly to silent video
+          // If microphone permission denied or 60fps unsupported, fall back cleanly
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: mode },
               width: { ideal: 1920 },
               height: { ideal: 1440 },
+              frameRate: { ideal: 30 },
             },
             audio: false,
           });
@@ -424,6 +437,66 @@ export function CameraViewfinder({
       timerIntervalRef.current = null;
     }
     setTimerCountdown(null);
+  }
+
+  function handleSelectFilmStock(stockId: FilmStockId) {
+    setFilmStock(stockId);
+    setFilmBannerKey((k) => k + 1);
+    setShowFilmBanner(true);
+    if (filmBannerTimerRef.current) {
+      clearTimeout(filmBannerTimerRef.current);
+    }
+    filmBannerTimerRef.current = setTimeout(() => {
+      setShowFilmBanner(false);
+    }, 1500);
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      try {
+        navigator.vibrate(12);
+      } catch {
+        // Ignore on unsupported browsers
+      }
+    }
+  }
+
+  function handleViewfinderTap(e: React.MouseEvent<HTMLDivElement>) {
+    if (isOutOfShots || !cameraReady || pendingShot || showHostModal || showQrModal) {
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest("button")) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    setFocusPoint({ id: Date.now(), x, y });
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = setTimeout(() => {
+      setFocusPoint(null);
+    }, 950);
+
+    // Attempt hardware tap-to-focus if supported by device camera track
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (track) {
+      try {
+        const nx = Math.max(0, Math.min(1, x / rect.width));
+        const ny = Math.max(0, Math.min(1, y / rect.height));
+        track
+          .applyConstraints({
+            advanced: [
+              {
+                pointsOfInterest: [{ x: nx, y: ny }],
+                focusMode: "continuous",
+              } as MediaTrackConstraintSet,
+            ],
+          })
+          .catch(() => {});
+      } catch {
+        // Not supported on this browser/camera
+      }
+    }
   }
 
   function scheduleZoomWheelClose() {
@@ -867,10 +940,11 @@ export function CameraViewfinder({
 
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#060607] select-none">
-      {/* Full-screen live camera preview with pinch-to-zoom */}
+      {/* Full-screen live camera preview with pinch-to-zoom & tap-to-focus */}
       <div
         className="relative flex-1 overflow-hidden bg-black"
         style={{ touchAction: "none" }}
+        onClick={handleViewfinderTap}
         onTouchStart={handlePinchStart}
         onTouchMove={handlePinchMove}
         onTouchEnd={handlePinchEnd}
@@ -885,8 +959,9 @@ export function CameraViewfinder({
               filter:
                 captureMode === "photo"
                   ? activeFilmOption.previewCssFilter
-                  : "contrast(1.06) saturate(1.08) sepia(0.1)",
-              transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
+                  : "contrast(1.12) saturate(1.18) sepia(0.18)",
+              transform: `translate3d(0, 0, 0) ${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
+              willChange: "transform, filter",
             }}
             className={`h-full w-full object-cover ${
               isDraggingZoom
@@ -896,16 +971,80 @@ export function CameraViewfinder({
           />
         )}
 
-        {/* Live Warm Light Leak preview tint */}
-        {!isOutOfShots &&
-          cameraReady &&
-          captureMode === "photo" &&
-          filmStock === "warm_leak" && (
+        {/* Live Optical Film Stock Overlay (Halation, Pastel Lift, Golden Haze, Light Leak) */}
+        {!isOutOfShots && cameraReady && captureMode === "photo" && (
+          <>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10 bg-[linear-gradient(125deg,rgba(255,95,30,0.34)_0%,rgba(255,148,52,0.1)_32%,transparent_58%,rgba(255,60,40,0.22)_100%)] mix-blend-screen"
+              style={{
+                background: activeFilmOption.previewOverlayBg,
+                mixBlendMode: activeFilmOption.previewOverlayBlend,
+              }}
+              className="pointer-events-none absolute inset-0 z-10 transition-all duration-200"
             />
-          )}
+            <div
+              aria-hidden="true"
+              style={{ background: activeFilmOption.previewVignette }}
+              className="pointer-events-none absolute inset-0 z-10 transition-all duration-200"
+            />
+            <div
+              aria-hidden="true"
+              style={{ opacity: activeFilmOption.previewGrainOpacity }}
+              className="bg-film-grain pointer-events-none absolute inset-0 z-10"
+            />
+          </>
+        )}
+
+        {/* Optional 3x3 Rule-of-Thirds Composition Grid */}
+        {!isOutOfShots && cameraReady && !pendingShot && showGrid && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 grid grid-cols-3 grid-rows-3"
+          >
+            {Array.from({ length: 9 }).map((_, idx) => (
+              <div key={idx} className="border border-white/15" />
+            ))}
+          </div>
+        )}
+
+        {/* Tap-to-Focus Leica Reticle */}
+        {focusPoint && (
+          <div
+            key={focusPoint.id}
+            aria-hidden="true"
+            style={{ left: focusPoint.x - 28, top: focusPoint.y - 28 }}
+            className="pointer-events-none absolute z-20 h-14 w-14 animate-ping rounded-xl border border-white/85 [animation-duration:850ms] [animation-iteration-count:1]"
+          >
+            <div className="absolute inset-0 rounded-xl border border-white/90 shadow-[0_0_16px_rgba(255,255,255,0.45)]" />
+          </div>
+        )}
+
+        {/* Live Film Stock Switch HUD Pill */}
+        {showFilmBanner && captureMode === "photo" && !pendingShot && (
+          <div
+            key={filmBannerKey}
+            className="pointer-events-none absolute left-1/2 top-28 z-30 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/20 bg-black/70 px-4 py-1.5 text-center backdrop-blur-xl"
+          >
+            <div className="flex items-center justify-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-white">
+              <span>{activeFilmOption.label}</span>
+              <span className="text-zinc-400">·</span>
+              <span className="text-zinc-300">{activeFilmOption.iso}</span>
+            </div>
+            <div className="mt-0.5 text-[10px] text-zinc-400">
+              {activeFilmOption.tagline}
+            </div>
+          </div>
+        )}
+
+        {/* Live Retro 35mm Orange Date Stamp Preview */}
+        {!isOutOfShots && cameraReady && !pendingShot && captureMode === "photo" && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-16 right-6 z-10 font-mono text-[11px] font-bold tracking-widest text-[#FF8B2E]/90 drop-shadow-[0_0_8px_rgba(255,95,0,0.85)] sm:right-10"
+          >
+            {new Date().toLocaleDateString("tr-TR")}
+          </div>
+        )}
 
         {/* Recording indicator pill */}
         {isRecording && (
@@ -1265,6 +1404,20 @@ export function CameraViewfinder({
               <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
                 {shotsRemaining}/{capsule.max_shots}
               </div>
+              {!isOutOfShots && (
+                <button
+                  type="button"
+                  onClick={() => setShowGrid((g) => !g)}
+                  aria-label="Izgara çizgileri"
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
+                    showGrid
+                      ? "border-white bg-white text-zinc-950"
+                      : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
+                  }`}
+                >
+                  <Grid3x3 className="h-3.5 w-3.5" />
+                </button>
+              )}
               {!isOutOfShots && captureMode === "photo" && (
                 <button
                   type="button"
@@ -1414,7 +1567,7 @@ export function CameraViewfinder({
                     <button
                       key={stock.id}
                       type="button"
-                      onClick={() => setFilmStock(stock.id)}
+                      onClick={() => handleSelectFilmStock(stock.id)}
                       className={`flex-1 rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold tracking-wider transition ${
                         selected
                           ? "bg-white text-zinc-950 shadow-sm"
