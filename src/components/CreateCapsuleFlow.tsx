@@ -92,6 +92,22 @@ export function CreateCapsuleFlow() {
     setRecentCapsules(getRecentCapsules());
   }, [createdCapsule]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qTitle = params.get("title")?.trim();
+    const qHost = params.get("host")?.trim();
+    const qShots = Number(params.get("shots"));
+    if (qTitle) setTitle(qTitle.slice(0, 80));
+    if (qHost) setHostName(qHost.slice(0, 50));
+    if (
+      Number.isFinite(qShots) &&
+      SHOT_OPTIONS.includes(qShots as (typeof SHOT_OPTIONS)[number])
+    ) {
+      setMaxShots(qShots);
+    }
+  }, []);
+
   const shareUrl = useMemo(() => {
     if (!createdCapsule) return "";
     if (typeof window !== "undefined") {

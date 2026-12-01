@@ -2017,7 +2017,16 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 className="inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition active:scale-95 hover:bg-zinc-200"
               >
                 <Aperture className="h-4 w-4" />
-                Kendi Kapsülünü Oluştur
+                {isEn ? "Create Your Own Capsule" : "Kendi Kapsülünü Oluştur"}
+              </Link>
+              <Link
+                href={`/?title=${encodeURIComponent(
+                  `${capsule.title.replace(/\s*#\d+$/, "")} #2`
+                )}&host=${encodeURIComponent(capsule.created_by)}&shots=${capsule.max_shots}`}
+                className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/[0.1] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/40 hover:bg-white/[0.16]"
+              >
+                <Film className="h-4 w-4 text-zinc-200" />
+                {isEn ? "Open Roll #2 (Same Group)" : "Aynı Grupla Yeni Makara Aç"}
               </Link>
               {photos.length > 0 && (
                 <>
