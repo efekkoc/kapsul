@@ -5,6 +5,7 @@ import Link from "next/link";
 import JSZip from "jszip";
 import {
   Aperture,
+  ArrowLeft,
   Award,
   Camera,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Film,
   FolderArchive,
   Instagram,
+  Layers,
   LayoutGrid,
   Maximize2,
   Mic,
@@ -233,6 +235,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
 
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
+  const [viewMode, setViewMode] = useState<"decks" | "grid">("decks");
+  const [openedDeckGuestId, setOpenedDeckGuestId] = useState<string | null>(null);
   const [paperTheme, setPaperTheme] = useState<"cream" | "noir">("cream");
   const [myGuestId, setMyGuestId] = useState<string>("");
   const [hostToken, setHostToken] = useState<string | null>(null);
@@ -355,9 +359,58 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     return photos.filter((p) => p.guestId === selectedGuestFilter);
   }, [photos, selectedGuestFilter]);
 
+  const guestDecks = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        guestId: string;
+        name: string;
+        photos: RevealedPhoto[];
+        totalReactions: number;
+      }
+    >();
+    for (const p of photos) {
+      const rx = Object.values(p.reactions ?? {}).reduce(
+        (sum, n) => sum + (typeof n === "number" ? n : 0),
+        0
+      );
+      const existing = map.get(p.guestId);
+      if (existing) {
+        existing.photos.push(p);
+        existing.totalReactions += rx;
+      } else {
+        map.set(p.guestId, {
+          guestId: p.guestId,
+          name: p.guestName,
+          photos: [p],
+          totalReactions: rx,
+        });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => b.photos.length - a.photos.length
+    );
+  }, [photos]);
+
+  const displayedPhotos = useMemo(() => {
+    if (viewMode === "decks") {
+      if (!openedDeckGuestId) return [];
+      return photos.filter((p) => p.guestId === openedDeckGuestId);
+    }
+    return filteredPhotos;
+  }, [viewMode, openedDeckGuestId, photos, filteredPhotos]);
+
+  const activeDeck = useMemo(
+    () =>
+      openedDeckGuestId
+        ? guestDecks.find((d) => d.guestId === openedDeckGuestId) ?? null
+        : null,
+    [guestDecks, openedDeckGuestId]
+  );
+
   const activePhoto: RevealedPhoto | null =
-    activeIndex !== null && filteredPhotos[activeIndex]
-      ? filteredPhotos[activeIndex]
+    activeIndex !== null && displayedPhotos[activeIndex]
+      ? displayedPhotos[activeIndex]
       : null;
 
   // Compute fun lab report stats (Top Photographer MVP, first/last shot times)
@@ -413,19 +466,21 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
         setActiveIndex(null);
       } else if (e.key === "ArrowRight") {
         setActiveIndex((prev) =>
-          prev === null ? null : (prev + 1) % filteredPhotos.length
+          prev === null || displayedPhotos.length === 0
+            ? null
+            : (prev + 1) % displayedPhotos.length
         );
       } else if (e.key === "ArrowLeft") {
         setActiveIndex((prev) =>
-          prev === null
+          prev === null || displayedPhotos.length === 0
             ? null
-            : (prev - 1 + filteredPhotos.length) % filteredPhotos.length
+            : (prev - 1 + displayedPhotos.length) % displayedPhotos.length
         );
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeIndex, filteredPhotos.length]);
+  }, [activeIndex, displayedPhotos.length]);
 
   const slideshowPhotos = filteredPhotos.length > 0 ? filteredPhotos : photos;
   const activeSlide =
@@ -1521,53 +1576,245 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           )}
 
           {/* ============================================================
-              GUEST FILTER PILLS (Tümü · Efe (5) · Atahan (4))
+              VIEW MODE SWITCHER (DESTELER / TÜM KARELER) + GUEST FILTERS
              ============================================================ */}
-          {envelopeOpened && !loading && !error && guestFilters.length > 1 && (
-            <div className="mb-8 flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedGuestFilter("ALL");
-                  setActiveIndex(null);
-                }}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  selectedGuestFilter === "ALL"
-                    ? "bg-white text-zinc-950 shadow-sm"
-                    : "border border-white/12 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:text-white"
-                }`}
-              >
-                Tümü ({photos.length})
-              </button>
-              {guestFilters.map((g) => {
-                const active = selectedGuestFilter === g.guestId;
-                return (
+          {envelopeOpened && !loading && !error && photos.length > 0 && (
+            <div className="mb-8 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] p-1 backdrop-blur-xl">
                   <button
-                    key={g.guestId}
                     type="button"
                     onClick={() => {
-                      setSelectedGuestFilter(g.guestId);
+                      setViewMode("decks");
+                      setOpenedDeckGuestId(null);
+                      setActiveIndex(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      viewMode === "decks"
+                        ? "bg-white text-zinc-950 shadow-sm"
+                        : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    {isEn
+                      ? `Decks (${guestDecks.length})`
+                      : `Desteler (${guestDecks.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewMode("grid");
+                      setOpenedDeckGuestId(null);
+                      setActiveIndex(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      viewMode === "grid"
+                        ? "bg-white text-zinc-950 shadow-sm"
+                        : "text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    {isEn
+                      ? `All Frames (${photos.length})`
+                      : `Tüm Kareler (${photos.length})`}
+                  </button>
+                </div>
+
+                {viewMode === "decks" && activeDeck && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenedDeckGuestId(null);
+                      setActiveIndex(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.08] px-4 py-1.5 text-xs font-semibold text-white transition active:scale-95 hover:bg-white/[0.15]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    {isEn ? "Back to All Decks" : "Tüm Destelere Dön"}
+                  </button>
+                )}
+              </div>
+
+              {viewMode === "grid" && guestFilters.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGuestFilter("ALL");
                       setActiveIndex(null);
                     }}
                     className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                      active
+                      selectedGuestFilter === "ALL"
                         ? "bg-white text-zinc-950 shadow-sm"
                         : "border border-white/12 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:text-white"
                     }`}
                   >
-                    {g.name} ({g.count})
+                    {isEn ? `All (${photos.length})` : `Tümü (${photos.length})`}
                   </button>
-                );
-              })}
+                  {guestFilters.map((g) => {
+                    const active = selectedGuestFilter === g.guestId;
+                    return (
+                      <button
+                        key={g.guestId}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGuestFilter(g.guestId);
+                          setActiveIndex(null);
+                        }}
+                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "bg-white text-zinc-950 shadow-sm"
+                            : "border border-white/12 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:text-white"
+                        }`}
+                      >
+                        {g.name} ({g.count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {viewMode === "decks" && activeDeck && (
+                <div className="flex items-center justify-between rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3 backdrop-blur-xl">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      {activeDeck.name}
+                    </div>
+                    <div className="text-xs text-zinc-400">
+                      {activeDeck.photos.length}{" "}
+                      {isEn ? "shots in this deck" : "poz bu destede"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenedDeckGuestId(null);
+                      setActiveIndex(null);
+                    }}
+                    className="text-xs font-medium text-zinc-300 underline-offset-4 hover:text-white hover:underline"
+                  >
+                    {isEn ? "Close Deck" : "Desteyi Kapat"}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ============================================================
-              POLAROID SCRAPBOOK TABLE (TILTED TAPED PRINTS)
+              3D POLAROID DECKS VIEW (STACKED PER GUEST)
              ============================================================ */}
-          {envelopeOpened && !loading && !error && filteredPhotos.length > 0 && (
+          {envelopeOpened &&
+            !loading &&
+            !error &&
+            viewMode === "decks" &&
+            !openedDeckGuestId &&
+            guestDecks.length > 0 && (
+              <section className="grid grid-cols-1 gap-12 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+                {guestDecks.map((deck, dIdx) => {
+                  const cover = deck.photos[0];
+                  const cardBg =
+                    paperTheme === "noir"
+                      ? "bg-[#141417] text-zinc-100 ring-1 ring-white/15"
+                      : "bg-[#F6F4EF] text-zinc-900 ring-1 ring-black/15";
+                  const backBg =
+                    paperTheme === "noir"
+                      ? "bg-[#1b1b20] ring-1 ring-white/12"
+                      : "bg-[#EAE7E0] ring-1 ring-black/15";
+                  return (
+                    <button
+                      key={deck.guestId}
+                      type="button"
+                      onClick={() => {
+                        setOpenedDeckGuestId(deck.guestId);
+                        setActiveIndex(null);
+                      }}
+                      style={{
+                        animationDelay: `${Math.min(dIdx * 80, 480)}ms`,
+                      }}
+                      className="animate-polaroid-in group relative block w-full text-left focus:outline-none"
+                    >
+                      {/* Stacked backing Polaroid cards (3D fan-out on hover/tap) */}
+                      {deck.photos.length > 2 && (
+                        <div
+                          aria-hidden="true"
+                          className={`absolute inset-0 rounded-[6px] ${backBg} translate-x-2 translate-y-2 rotate-[5deg] shadow-xl transition-transform duration-300 ease-out group-hover:translate-x-4 group-hover:rotate-[8deg]`}
+                        />
+                      )}
+                      {deck.photos.length > 1 && (
+                        <div
+                          aria-hidden="true"
+                          className={`absolute inset-0 rounded-[6px] ${backBg} -translate-x-1.5 translate-y-1.5 -rotate-[4deg] shadow-xl transition-transform duration-300 ease-out group-hover:-translate-x-3.5 group-hover:-rotate-[7deg]`}
+                        />
+                      )}
+
+                      {/* Top Cover Polaroid of the Deck */}
+                      <div
+                        className={`relative z-10 rounded-[6px] p-3 pb-4 shadow-[0_24px_60px_rgba(0,0,0,0.75)] transition-transform duration-300 ease-out group-hover:-translate-y-1.5 ${cardBg}`}
+                      >
+                        <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
+                          {cover.mediaType === "video" ? (
+                            <video
+                              src={cover.url}
+                              muted
+                              playsInline
+                              className="aspect-[4/3] w-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={cover.url}
+                              alt={`${deck.name} destesi`}
+                              className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                            />
+                          )}
+                          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider text-white backdrop-blur-md">
+                            <Layers className="h-3 w-3" />
+                            {deck.photos.length}{" "}
+                            {isEn ? "SHOTS" : "POZ"}
+                          </span>
+                        </div>
+
+                        <div className="mt-3.5 flex items-end justify-between gap-2 px-1">
+                          <div className="min-w-0">
+                            <div className="truncate font-serif text-xl italic leading-tight">
+                              {deck.name}
+                            </div>
+                            <div
+                              className={`mt-0.5 font-mono text-[10px] tracking-widest uppercase ${
+                                paperTheme === "noir"
+                                  ? "text-zinc-400"
+                                  : "text-zinc-500"
+                              }`}
+                            >
+                              {deck.totalReactions > 0
+                                ? `${deck.totalReactions} ${isEn ? "reactions" : "tepki"} · `
+                                : ""}
+                              {isEn ? "Tap to open deck" : "Desteyi aç"} →
+                            </div>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold ${
+                              paperTheme === "noir"
+                                ? "bg-white text-zinc-950"
+                                : "bg-zinc-900 text-white"
+                            }`}
+                          >
+                            {deck.photos.length}×
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </section>
+            )}
+
+          {/* ============================================================
+              POLAROID SCRAPBOOK TABLE (TILTED TAPED PRINTS — OPEN DECK OR ALL GRID)
+             ============================================================ */}
+          {envelopeOpened && !loading && !error && displayedPhotos.length > 0 && (
             <section className="grid grid-cols-1 gap-9 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredPhotos.map((photo, index) => {
+              {displayedPhotos.map((photo, index) => {
                 const tiltClass = POLAROID_TILTS[index % POLAROID_TILTS.length];
                 const tapeClass = TAPE_TILTS[index % TAPE_TILTS.length];
                 const frameNumber = String(index + 1).padStart(2, "0");
@@ -1952,6 +2199,8 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   <button
                     type="button"
                     onClick={() => {
+                      setViewMode("grid");
+                      setOpenedDeckGuestId(null);
                       setSelectedGuestFilter("ALL");
                       const idx = photos.findIndex(
                         (p) => p.id === labStats.mostReacted?.photo.id
@@ -2294,7 +2543,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   {activePhoto.guestName}
                 </span>
                 <span className="font-mono text-xs text-zinc-500">
-                  {activeIndex + 1} / {filteredPhotos.length}
+                  {activeIndex + 1} / {displayedPhotos.length}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-zinc-400">
@@ -2382,13 +2631,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           </div>
 
           <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-8">
-            {filteredPhotos.length > 1 && (
+            {displayedPhotos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
                   setActiveIndex(
-                    (activeIndex - 1 + filteredPhotos.length) %
-                      filteredPhotos.length
+                    (activeIndex - 1 + displayedPhotos.length) %
+                      displayedPhotos.length
                   )
                 }
                 aria-label="Önceki fotoğraf"
@@ -2398,7 +2647,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               </button>
             )}
 
-            <div className="max-w-2xl rounded-[8px] bg-[#F6F4EF] p-3 pb-6 text-zinc-900 shadow-[0_30px_100px_rgba(0,0,0,0.9)]">
+            <div
+              className={`max-w-2xl rounded-[8px] p-3 pb-6 shadow-[0_30px_100px_rgba(0,0,0,0.9)] ${
+                paperTheme === "noir"
+                  ? "bg-[#141417] text-zinc-100 ring-1 ring-white/15"
+                  : "bg-[#F6F4EF] text-zinc-900"
+              }`}
+            >
               {activePhoto.mediaType === "video" ? (
                 <video
                   src={activePhoto.url}
@@ -2416,23 +2671,31 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 />
               )}
               <div className="mt-3.5 flex items-center justify-between px-1">
-                <span className="font-serif text-lg italic text-zinc-900">
+                <span
+                  className={`font-serif text-lg italic ${
+                    paperTheme === "noir" ? "text-zinc-100" : "text-zinc-900"
+                  }`}
+                >
                   {activePhoto.caption
                     ? `"${activePhoto.caption}"`
                     : `${activePhoto.guestName}'in objektifinden`}
                 </span>
-                <span className="font-mono text-xs text-zinc-500">
+                <span
+                  className={`font-mono text-xs ${
+                    paperTheme === "noir" ? "text-zinc-400" : "text-zinc-500"
+                  }`}
+                >
                   EXP #{String(activeIndex + 1).padStart(2, "0")} ·{" "}
                   {formatTurkishTime(activePhoto.createdAt)}
                 </span>
               </div>
             </div>
 
-            {filteredPhotos.length > 1 && (
+            {displayedPhotos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
-                  setActiveIndex((activeIndex + 1) % filteredPhotos.length)
+                  setActiveIndex((activeIndex + 1) % displayedPhotos.length)
                 }
                 aria-label="Sonraki fotoğraf"
                 className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:border-white/35 sm:right-6"
