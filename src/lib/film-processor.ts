@@ -6,12 +6,22 @@ export type FilmStockId =
   | "cinestill_800t"
   | "warm_leak";
 
+export interface FilmGradeConfig {
+  contrast: number;
+  saturate: number;
+  sepia: number;
+  grayscale: number;
+  brightness: number;
+  grain: number;
+}
+
 export interface FilmStockOption {
   id: FilmStockId;
   shortLabel: string;
   label: string;
   iso: string;
   tagline: string;
+  grade: FilmGradeConfig;
   previewCssFilter: string;
   /** GPU-composited live optical overlay (light leak, halation, pastel lift, etc.) */
   previewOverlayBg: string;
@@ -20,6 +30,70 @@ export interface FilmStockOption {
   previewGrainOpacity: number;
 }
 
+function buildCssFilter(g: FilmGradeConfig): string {
+  const parts: string[] = [];
+  if (g.grayscale > 0) parts.push(`grayscale(${g.grayscale})`);
+  if (g.contrast !== 1) parts.push(`contrast(${g.contrast})`);
+  if (g.saturate !== 1) parts.push(`saturate(${g.saturate})`);
+  if (g.sepia > 0) parts.push(`sepia(${g.sepia})`);
+  if (g.brightness !== 1) parts.push(`brightness(${g.brightness})`);
+  return parts.length > 0 ? parts.join(" ") : "none";
+}
+
+const NATURAL_GRADE: FilmGradeConfig = {
+  contrast: 1,
+  saturate: 1,
+  sepia: 0,
+  grayscale: 0,
+  brightness: 1,
+  grain: 0,
+};
+
+const GOLD_GRADE: FilmGradeConfig = {
+  contrast: 1.1,
+  saturate: 1.18,
+  sepia: 0.24,
+  grayscale: 0,
+  brightness: 1.02,
+  grain: 9,
+};
+
+const PORTRA_GRADE: FilmGradeConfig = {
+  contrast: 0.9,
+  saturate: 0.84,
+  sepia: 0.12,
+  grayscale: 0,
+  brightness: 1.06,
+  grain: 6,
+};
+
+const BW_GRADE: FilmGradeConfig = {
+  contrast: 1.38,
+  saturate: 1,
+  sepia: 0,
+  grayscale: 1,
+  brightness: 1,
+  grain: 15,
+};
+
+const CINE_GRADE: FilmGradeConfig = {
+  contrast: 1.16,
+  saturate: 1.12,
+  sepia: 0,
+  grayscale: 0,
+  brightness: 0.98,
+  grain: 12,
+};
+
+const LEAK_GRADE: FilmGradeConfig = {
+  contrast: 1.12,
+  saturate: 1.22,
+  sepia: 0.26,
+  grayscale: 0,
+  brightness: 1,
+  grain: 10,
+};
+
 export const FILM_STOCKS: FilmStockOption[] = [
   {
     id: "natural",
@@ -27,7 +101,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Doğal (Efektsiz)",
     iso: "RAW",
     tagline: "Filtresiz, doğal & net kamera görüntüsü",
-    previewCssFilter: "none",
+    grade: NATURAL_GRADE,
+    previewCssFilter: buildCssFilter(NATURAL_GRADE),
     previewOverlayBg: "transparent",
     previewOverlayBlend: "screen",
     previewVignette: "none",
@@ -39,7 +114,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Kodak Gold 200",
     iso: "ISO 200",
     tagline: "Altın sıcak tonlar & nostaljik 35mm",
-    previewCssFilter: "contrast(1.1) saturate(1.18) sepia(0.24) brightness(1.02)",
+    grade: GOLD_GRADE,
+    previewCssFilter: buildCssFilter(GOLD_GRADE),
     previewOverlayBg: "transparent",
     previewOverlayBlend: "screen",
     previewVignette:
@@ -52,7 +128,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Kodak Portra 400",
     iso: "ISO 400",
     tagline: "Pastel mat siyahlar & yumuşak cilt tonu",
-    previewCssFilter: "contrast(0.9) brightness(1.06) saturate(0.84) sepia(0.12)",
+    grade: PORTRA_GRADE,
+    previewCssFilter: buildCssFilter(PORTRA_GRADE),
     previewOverlayBg: "transparent",
     previewOverlayBlend: "screen",
     previewVignette:
@@ -65,7 +142,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Ilford HP5 Plus",
     iso: "ISO 400",
     tagline: "Yüksek kontrast gümüş siyah-beyaz",
-    previewCssFilter: "grayscale(1) contrast(1.38) brightness(1)",
+    grade: BW_GRADE,
+    previewCssFilter: buildCssFilter(BW_GRADE),
     previewOverlayBg: "transparent",
     previewOverlayBlend: "soft-light",
     previewVignette:
@@ -78,7 +156,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "CineStill 800T",
     iso: "ISO 800",
     tagline: "Gece tungsten cyan & kırmızı halation",
-    previewCssFilter: "contrast(1.16) saturate(1.12) brightness(0.98)",
+    grade: CINE_GRADE,
+    previewCssFilter: buildCssFilter(CINE_GRADE),
     previewOverlayBg:
       "linear-gradient(160deg, rgba(0,175,220,0.22) 0%, rgba(12,48,86,0.18) 65%, rgba(255,62,36,0.16) 100%)",
     previewOverlayBlend: "screen",
@@ -92,7 +171,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "35mm Işık Sızıntısı",
     iso: "ISO 200",
     tagline: "Gerçek film kapağı yanığı & turuncu sızıntı",
-    previewCssFilter: "contrast(1.12) saturate(1.22) sepia(0.26)",
+    grade: LEAK_GRADE,
+    previewCssFilter: buildCssFilter(LEAK_GRADE),
     previewOverlayBg:
       "linear-gradient(122deg, rgba(255,82,22,0.48) 0%, rgba(255,148,48,0.22) 30%, transparent 56%, rgba(255,46,56,0.3) 100%)",
     previewOverlayBlend: "screen",
@@ -303,8 +383,13 @@ export async function processVideoFrameToFilm(
     ctx.drawImage(frameCanvas, 0, 0, width, height);
   }
 
-  // 2. Apply selected 35mm film stock color grade + organic grain (skip for "natural" raw mode)
+  // 2. Apply selected 35mm film stock color grade using exact W3C Filter Effects math
+  // matching `previewCssFilter` 1:1 (skip for "natural" raw mode)
+  const stockOption =
+    FILM_STOCKS.find((s) => s.id === filmStock) ?? FILM_STOCKS[0];
   if (filmStock !== "natural") {
+    const { contrast, saturate, sepia, grayscale, brightness, grain: grainAmt } =
+      stockOption.grade;
     const imageData = ctx.getImageData(0, 0, width, height);
     const data = imageData.data;
 
@@ -314,119 +399,79 @@ export async function processVideoFrameToFilm(
       return (seed / 0xffffffff) * 2 - 1;
     };
 
+    const invSepia = 1 - sepia;
+    const s00 = 0.393 + 0.607 * invSepia;
+    const s01 = 0.769 - 0.769 * invSepia;
+    const s02 = 0.189 - 0.189 * invSepia;
+    const s10 = 0.349 - 0.349 * invSepia;
+    const s11 = 0.686 + 0.314 * invSepia;
+    const s12 = 0.168 - 0.168 * invSepia;
+    const s20 = 0.272 - 0.272 * invSepia;
+    const s21 = 0.534 - 0.534 * invSepia;
+    const s22 = 0.131 + 0.869 * invSepia;
+
+    const sat00 = 0.213 + 0.787 * saturate;
+    const sat01 = 0.715 - 0.715 * saturate;
+    const sat02 = 0.072 - 0.072 * saturate;
+    const sat10 = 0.213 - 0.213 * saturate;
+    const sat11 = 0.715 + 0.285 * saturate;
+    const sat12 = 0.072 - 0.072 * saturate;
+    const sat20 = 0.213 - 0.213 * saturate;
+    const sat21 = 0.715 - 0.715 * saturate;
+    const sat22 = 0.072 + 0.928 * saturate;
+
     for (let i = 0; i < data.length; i += 4) {
-    let r = data[i];
-    let g = data[i + 1];
-    let b = data[i + 2];
+      let r = data[i];
+      let g = data[i + 1];
+      let b = data[i + 2];
 
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    const normLum = lum / 255;
-
-    if (filmStock === "ilford_bw") {
-      let mono = 0.34 * r + 0.56 * g + 0.1 * b;
-      if (normLum < 0.18) {
-        mono *= 0.86;
-      }
-      mono = (mono - 122) * 1.38 + 128;
-      const grain = nextNoise() * 17.5;
-      const val = clampByte(mono + grain);
-      data[i] = val;
-      data[i + 1] = val;
-      data[i + 2] = val;
-      continue;
-    }
-
-    if (filmStock === "portra_400") {
-      // Kodak Portra 400: editorial lifted matte shadows, airy pastel skin tones, soft low contrast
-      r = r * 1.05 + 16;
-      g = g * 1.04 + 13;
-      b = b * 0.99 + 14;
-
-      const sat = 0.82;
-      r = lum + (r - lum) * sat;
-      g = lum + (g - lum) * sat;
-      b = lum + (b - lum) * sat;
-
-      if (normLum < 0.35) {
-        const lift = (0.35 - normLum) * 44;
-        r += lift;
-        g += lift * 0.97;
-        b += lift * 0.93;
-      } else if (normLum > 0.68) {
-        const cream = (normLum - 0.68) * 24;
-        r += cream;
-        g += cream * 0.88;
-        b += cream * 0.52;
+      // 1) grayscale
+      if (grayscale > 0) {
+        const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = r + (gray - r) * grayscale;
+        g = g + (gray - g) * grayscale;
+        b = b + (gray - b) * grayscale;
       }
 
-      const contrast = 0.9;
-      r = (r - 128) * contrast + 136;
-      g = (g - 128) * contrast + 134;
-      b = (b - 128) * contrast + 132;
-
-      const grain = nextNoise() * 6.5;
-      data[i] = clampByte(r + grain);
-      data[i + 1] = clampByte(g + grain * 0.95);
-      data[i + 2] = clampByte(b + grain * 0.9);
-      continue;
-    }
-
-    if (filmStock === "cinestill_800t") {
-      // CineStill 800T: cool tungsten cyan-teal shadows & vivid red-orange highlight halation
-      r = r * 0.9 + 2;
-      g = g * 1.05 + 6;
-      b = b * 1.24 + 16;
-
-      if (normLum < 0.36) {
-        const coolLift = (0.36 - normLum) * 42;
-        r += coolLift * 0.25;
-        g += coolLift * 1.05;
-        b += coolLift * 1.45;
-      } else if (normLum > 0.68) {
-        const halation = (normLum - 0.68) * 86;
-        r += halation * 1.5;
-        g += halation * 0.38;
-        b -= halation * 0.25;
+      // 2) contrast
+      if (contrast !== 1) {
+        r = (r - 127.5) * contrast + 127.5;
+        g = (g - 127.5) * contrast + 127.5;
+        b = (b - 127.5) * contrast + 127.5;
       }
 
-      const contrast = 1.18;
-      r = (r - 128) * contrast + 128;
-      g = (g - 128) * contrast + 128;
-      b = (b - 128) * contrast + 128;
+      // 3) saturate
+      if (saturate !== 1) {
+        const nr = sat00 * r + sat01 * g + sat02 * b;
+        const ng = sat10 * r + sat11 * g + sat12 * b;
+        const nb = sat20 * r + sat21 * g + sat22 * b;
+        r = nr;
+        g = ng;
+        b = nb;
+      }
 
-      const grain = nextNoise() * 13.5;
-      data[i] = clampByte(r + grain);
-      data[i + 1] = clampByte(g + grain * 0.95);
-      data[i + 2] = clampByte(b + grain * 1.08);
-      continue;
-    }
+      // 4) sepia
+      if (sepia > 0) {
+        const nr = s00 * r + s01 * g + s02 * b;
+        const ng = s10 * r + s11 * g + s12 * b;
+        const nb = s20 * r + s21 * g + s22 * b;
+        r = nr;
+        g = ng;
+        b = nb;
+      }
 
-    // Kodak Gold 200 / Warm Leak rich golden 35mm base
-    r = r * 1.14 + 14;
-    g = g * 1.05 + 7;
-    b = b * 0.82 + 4;
+      // 5) brightness
+      if (brightness !== 1) {
+        r *= brightness;
+        g *= brightness;
+        b *= brightness;
+      }
 
-    if (normLum < 0.25) {
-      const lift = (0.25 - normLum) * 28;
-      r += lift * 1.1;
-      g += lift * 0.95;
-      b += lift * 0.78;
-    } else if (normLum > 0.6) {
-      const warmPush = (normLum - 0.6) * 32;
-      r += warmPush * 1.2;
-      g += warmPush * 0.72;
-      b -= warmPush * 0.45;
-    }
-
-    const contrast = 1.1;
-    r = (r - 128) * contrast + 128;
-    g = (g - 128) * contrast + 128;
-    b = (b - 128) * contrast + 128;
-
-      const grain = nextNoise() * 10.5;
-      data[i] = clampByte(r + grain);
-      data[i + 1] = clampByte(g + grain * 0.92);
-      data[i + 2] = clampByte(b + grain * 0.85);
+      // 6) organic 35mm film grain
+      const noise = nextNoise() * grainAmt;
+      data[i] = clampByte(r + noise);
+      data[i + 1] = clampByte(g + noise * 0.95);
+      data[i + 2] = clampByte(b + noise * 0.9);
     }
 
     ctx.putImageData(imageData, 0, 0);
