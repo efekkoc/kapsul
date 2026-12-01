@@ -1171,7 +1171,7 @@ export function CameraViewfinder({
               transform: `translate3d(0, 0, 0) ${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
               willChange: "transform, filter",
             }}
-            className={`h-full w-full object-cover ${
+            className={`h-full w-full object-contain ${
               isDraggingZoom
                 ? "transition-[opacity,filter] duration-150"
                 : "transition-[opacity,filter,transform] duration-150 ease-out"
@@ -1189,7 +1189,7 @@ export function CameraViewfinder({
                 src={doubleExposureFirstShot.previewUrl}
                 alt="Çift pozlama 1. kare hayalet önizleme"
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-cover opacity-50 mix-blend-screen"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain opacity-50 mix-blend-screen"
               />
               <div className="absolute left-1/2 top-24 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/25 bg-black/75 px-3.5 py-1.5 backdrop-blur-xl">
                 <Layers className="h-3.5 w-3.5 text-white" />
