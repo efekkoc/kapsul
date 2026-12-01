@@ -2,8 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Aperture,
+  ArrowLeft,
   Camera,
   Clock,
   Lock,
@@ -34,6 +36,7 @@ export function LivePartyTvBoard({
   initialTotalPhotos,
   initialParticipantCount,
 }: LivePartyTvBoardProps) {
+  const router = useRouter();
   const { lang } = useLanguage();
   const isEn = lang === "en";
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -131,13 +134,30 @@ export function LivePartyTvBoard({
 
       {/* Top Bar */}
       <header className="relative z-10 flex items-center justify-between gap-4">
-        <Link
-          href={`/c/${capsule.slug}`}
-          className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white backdrop-blur-xl transition hover:border-white/30"
-        >
-          <Aperture className="h-4 w-4" />
-          Kapsül
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                router.back();
+              } else {
+                router.push(`/c/${capsule.slug}`);
+              }
+            }}
+            aria-label={isEn ? "Go back" : "Geri dön"}
+            className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/40 hover:bg-white/15"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {isEn ? "Back" : "Geri Dön"}
+          </button>
+          <Link
+            href={`/c/${capsule.slug}`}
+            className="hidden items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-zinc-300 backdrop-blur-xl transition hover:border-white/30 hover:text-white sm:inline-flex"
+          >
+            <Aperture className="h-3.5 w-3.5" />
+            {isEn ? "Open Capsule" : "Kapsüle Git"}
+          </Link>
+        </div>
 
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-black/55 px-3.5 py-1.5 font-mono text-[11px] text-emerald-200 backdrop-blur-xl">
