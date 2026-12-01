@@ -39,12 +39,11 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Kodak Gold 200",
     iso: "ISO 200",
     tagline: "Altın sıcak tonlar & nostaljik 35mm",
-    previewCssFilter: "contrast(1.12) saturate(1.28) sepia(0.28) brightness(1.03)",
-    previewOverlayBg:
-      "radial-gradient(circle at 22% 18%, rgba(255,190,72,0.22) 0%, rgba(255,152,48,0.06) 45%, transparent 75%)",
+    previewCssFilter: "contrast(1.1) saturate(1.18) sepia(0.24) brightness(1.02)",
+    previewOverlayBg: "transparent",
     previewOverlayBlend: "screen",
     previewVignette:
-      "radial-gradient(ellipse at center, transparent 48%, rgba(28,14,4,0.52) 100%)",
+      "radial-gradient(ellipse at center, transparent 52%, rgba(28,14,4,0.45) 100%)",
     previewGrainOpacity: 0.08,
   },
   {
@@ -53,9 +52,8 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Kodak Portra 400",
     iso: "ISO 400",
     tagline: "Pastel mat siyahlar & yumuşak cilt tonu",
-    previewCssFilter: "contrast(0.88) brightness(1.1) saturate(0.82) sepia(0.16)",
-    previewOverlayBg:
-      "linear-gradient(180deg, rgba(255,234,214,0.18) 0%, rgba(242,226,216,0.12) 55%, rgba(220,210,200,0.16) 100%)",
+    previewCssFilter: "contrast(0.9) brightness(1.06) saturate(0.84) sepia(0.12)",
+    previewOverlayBg: "transparent",
     previewOverlayBlend: "screen",
     previewVignette:
       "radial-gradient(ellipse at center, transparent 58%, rgba(20,16,12,0.28) 100%)",
@@ -67,12 +65,11 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "Ilford HP5 Plus",
     iso: "ISO 400",
     tagline: "Yüksek kontrast gümüş siyah-beyaz",
-    previewCssFilter: "grayscale(1) contrast(1.42) brightness(0.98)",
-    previewOverlayBg:
-      "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.06) 0%, transparent 65%)",
+    previewCssFilter: "grayscale(1) contrast(1.38) brightness(1)",
+    previewOverlayBg: "transparent",
     previewOverlayBlend: "soft-light",
     previewVignette:
-      "radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,0.68) 100%)",
+      "radial-gradient(ellipse at center, transparent 44%, rgba(0,0,0,0.62) 100%)",
     previewGrainOpacity: 0.14,
   },
   {
@@ -81,13 +78,12 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "CineStill 800T",
     iso: "ISO 800",
     tagline: "Gece tungsten cyan & kırmızı halation",
-    previewCssFilter:
-      "contrast(1.22) saturate(1.34) hue-rotate(-16deg) brightness(0.96)",
+    previewCssFilter: "contrast(1.16) saturate(1.12) brightness(0.98)",
     previewOverlayBg:
-      "radial-gradient(circle at 84% 18%, rgba(255,58,36,0.32) 0%, transparent 48%), linear-gradient(160deg, rgba(0,196,220,0.22) 0%, rgba(10,36,68,0.18) 65%, rgba(255,60,40,0.14) 100%)",
+      "linear-gradient(160deg, rgba(0,175,220,0.22) 0%, rgba(12,48,86,0.18) 65%, rgba(255,62,36,0.16) 100%)",
     previewOverlayBlend: "screen",
     previewVignette:
-      "radial-gradient(ellipse at center, transparent 44%, rgba(2,12,24,0.64) 100%)",
+      "radial-gradient(ellipse at center, transparent 44%, rgba(2,12,24,0.6) 100%)",
     previewGrainOpacity: 0.11,
   },
   {
@@ -96,9 +92,9 @@ export const FILM_STOCKS: FilmStockOption[] = [
     label: "35mm Işık Sızıntısı",
     iso: "ISO 200",
     tagline: "Gerçek film kapağı yanığı & turuncu sızıntı",
-    previewCssFilter: "contrast(1.16) saturate(1.26) sepia(0.32)",
+    previewCssFilter: "contrast(1.12) saturate(1.22) sepia(0.26)",
     previewOverlayBg:
-      "linear-gradient(122deg, rgba(255,78,18,0.52) 0%, rgba(255,148,46,0.24) 28%, transparent 54%, rgba(255,46,56,0.32) 100%)",
+      "linear-gradient(122deg, rgba(255,82,22,0.48) 0%, rgba(255,148,48,0.22) 30%, transparent 56%, rgba(255,46,56,0.3) 100%)",
     previewOverlayBlend: "screen",
     previewVignette:
       "radial-gradient(ellipse at center, transparent 46%, rgba(24,8,4,0.56) 100%)",
@@ -436,28 +432,28 @@ export async function processVideoFrameToFilm(
     ctx.putImageData(imageData, 0, 0);
   }
 
-  // 3. Warm analog light leak overlay for `warm_leak`
+  // 3. Matching optical overlays for `cinestill_800t` and `warm_leak`
+  if (filmStock === "cinestill_800t") {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const cineGrad = ctx.createLinearGradient(0, 0, width * 0.36, height);
+    cineGrad.addColorStop(0, "rgba(0, 175, 220, 0.22)");
+    cineGrad.addColorStop(0.65, "rgba(12, 48, 86, 0.18)");
+    cineGrad.addColorStop(1, "rgba(255, 62, 36, 0.16)");
+    ctx.fillStyle = cineGrad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   if (filmStock === "warm_leak") {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    const leakLeft = ctx.createLinearGradient(0, 0, width * 0.42, height * 0.35);
-    leakLeft.addColorStop(0, "rgba(255, 88, 28, 0.48)");
-    leakLeft.addColorStop(0.45, "rgba(255, 148, 52, 0.22)");
-    leakLeft.addColorStop(1, "rgba(255, 148, 52, 0)");
-    ctx.fillStyle = leakLeft;
-    ctx.fillRect(0, 0, width, height);
-
-    const leakRight = ctx.createRadialGradient(
-      width * 0.95,
-      height * 0.8,
-      10,
-      width * 0.95,
-      height * 0.8,
-      width * 0.45
-    );
-    leakRight.addColorStop(0, "rgba(255, 58, 38, 0.38)");
-    leakRight.addColorStop(1, "rgba(255, 58, 38, 0)");
-    ctx.fillStyle = leakRight;
+    const leakGrad = ctx.createLinearGradient(0, 0, width * 0.85, height);
+    leakGrad.addColorStop(0, "rgba(255, 82, 22, 0.48)");
+    leakGrad.addColorStop(0.3, "rgba(255, 148, 48, 0.22)");
+    leakGrad.addColorStop(0.56, "rgba(255, 148, 48, 0)");
+    leakGrad.addColorStop(1, "rgba(255, 46, 56, 0.3)");
+    ctx.fillStyle = leakGrad;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
