@@ -20,6 +20,7 @@ import {
   Maximize2,
   Mic,
   Minimize2,
+  Palette,
   PartyPopper,
   Pause,
   Pencil,
@@ -47,7 +48,7 @@ import {
 } from "@/lib/story-export";
 import { generateRecapReelsVideo } from "@/lib/reels-export";
 import { exportContactSheetPoster } from "@/lib/contact-sheet-export";
-import { getHostToken, getOrCreateGuestId } from "@/lib/guest";
+import { getHostToken, getOrCreateGuestId, saveHostToken } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import {
@@ -232,6 +233,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
 
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
+  const [paperTheme, setPaperTheme] = useState<"cream" | "noir">("cream");
   const [myGuestId, setMyGuestId] = useState<string>("");
   const [hostToken, setHostToken] = useState<string | null>(null);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
@@ -268,7 +270,31 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
   useEffect(() => {
     setMyGuestId(getOrCreateGuestId());
-    setHostToken(getHostToken(capsule.slug));
+    let savedHost = getHostToken(capsule.slug);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlHost = params.get("host")?.trim();
+      if (urlHost && urlHost.length >= 8) {
+        saveHostToken(capsule.slug, urlHost);
+        savedHost = urlHost;
+        params.delete("host");
+        const q = params.toString();
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${q ? `?${q}` : ""}`
+        );
+      }
+      try {
+        const savedPaper = window.localStorage.getItem("kapsul_paper_theme");
+        if (savedPaper === "noir" || savedPaper === "cream") {
+          setPaperTheme(savedPaper);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    setHostToken(savedHost);
   }, [capsule.slug]);
 
   const loadGallery = useCallback(
@@ -1328,6 +1354,37 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               <LanguageSwitchButton />
               <button
                 type="button"
+                onClick={() => {
+                  setPaperTheme((prev) => {
+                    const next = prev === "cream" ? "noir" : "cream";
+                    try {
+                      window.localStorage.setItem("kapsul_paper_theme", next);
+                    } catch {
+                      // Ignore
+                    }
+                    return next;
+                  });
+                }}
+                title={
+                  isEn
+                    ? "Switch Polaroid paper theme"
+                    : "Polaroid kağıt temasını değiştir (Krem / Siyah)"
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-2.5 text-[11px] font-medium text-zinc-200 transition active:scale-90 hover:border-white/30 hover:text-white"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {paperTheme === "noir"
+                    ? isEn
+                      ? "Black"
+                      : "Siyah"
+                    : isEn
+                      ? "Cream"
+                      : "Krem"}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   launchEditorialConfetti(confettiCanvasRef.current)
                 }
@@ -1547,7 +1604,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     </button>
 
                     {/* Physical Polaroid Paper Print */}
-                    <div className="block w-full rounded-[6px] bg-[#F6F4EF] p-3 pb-4 text-left text-zinc-900 shadow-[0_24px_60px_rgba(0,0,0,0.72)] ring-1 ring-black/15">
+                    <div
+                      className={`block w-full rounded-[6px] p-3 pb-4 text-left shadow-[0_24px_60px_rgba(0,0,0,0.72)] transition-colors duration-300 ${
+                        paperTheme === "noir"
+                          ? "bg-[#141417] text-zinc-100 ring-1 ring-white/15"
+                          : "bg-[#F6F4EF] text-zinc-900 ring-1 ring-black/15"
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() => setActiveIndex(index)}
@@ -1583,18 +1646,36 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       {/* Wide Polaroid caption area */}
                       <div className="mt-3.5 flex items-end justify-between gap-2 px-1">
                         <div className="min-w-0">
-                          <div className="truncate font-serif text-lg italic leading-tight text-zinc-900">
+                          <div
+                            className={`truncate font-serif text-lg italic leading-tight ${
+                              paperTheme === "noir"
+                                ? "text-zinc-100"
+                                : "text-zinc-900"
+                            }`}
+                          >
                             {photo.caption
                               ? `"${photo.caption}"`
                               : `${photo.guestName}'in objektifinden`}
                           </div>
-                          <div className="mt-0.5 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                          <div
+                            className={`mt-0.5 font-mono text-[10px] tracking-widest uppercase ${
+                              paperTheme === "noir"
+                                ? "text-zinc-400"
+                                : "text-zinc-500"
+                            }`}
+                          >
                             {photo.guestName} · {photo.filmLabel || "35MM FİLM"}
                           </div>
                         </div>
 
                         <div className="shrink-0 text-right">
-                          <span className="font-mono text-xs font-semibold text-zinc-700">
+                          <span
+                            className={`font-mono text-xs font-semibold ${
+                              paperTheme === "noir"
+                                ? "text-zinc-300"
+                                : "text-zinc-700"
+                            }`}
+                          >
                             {formatTurkishTime(photo.createdAt)}
                           </span>
                         </div>
@@ -1629,7 +1710,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       )}
 
                       {/* Emoji Reactions + Optional Author Note Button */}
-                      <div className="mt-3 flex items-center justify-between border-t border-zinc-200/80 px-0.5 pt-2.5">
+                      <div
+                        className={`mt-3 flex items-center justify-between border-t px-0.5 pt-2.5 ${
+                          paperTheme === "noir"
+                            ? "border-white/10"
+                            : "border-zinc-200/80"
+                        }`}
+                      >
                         <div className="flex items-center gap-1.5">
                           {(["❤️", "🔥", "😂"] as const).map((emoji) => {
                             const count = photo.reactions?.[emoji] ?? 0;
@@ -1643,11 +1730,17 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                                 onClick={() => handleReact(photo.id, emoji)}
                                 aria-pressed={reactedByMe}
                                 className={`inline-flex min-h-[34px] min-w-[42px] touch-manipulation items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium select-none transition active:scale-90 ${
-                                  reactedByMe
-                                    ? "bg-zinc-900 text-white shadow-sm"
-                                    : count > 0
-                                      ? "bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/15"
-                                      : "bg-zinc-900/[0.04] text-zinc-600 hover:bg-zinc-900/10"
+                                  paperTheme === "noir"
+                                    ? reactedByMe
+                                      ? "bg-white text-zinc-950 shadow-sm"
+                                      : count > 0
+                                        ? "bg-white/15 text-white hover:bg-white/20"
+                                        : "bg-white/[0.06] text-zinc-300 hover:bg-white/15"
+                                    : reactedByMe
+                                      ? "bg-zinc-900 text-white shadow-sm"
+                                      : count > 0
+                                        ? "bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/15"
+                                        : "bg-zinc-900/[0.04] text-zinc-600 hover:bg-zinc-900/10"
                                 }`}
                               >
                                 <span className="text-sm leading-none">
@@ -1726,9 +1819,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                           type="button"
                           onClick={() => handleTogglePlayVoice(photo)}
                           className={`mt-2.5 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
-                            playingVoicePhotoId === photo.id
-                              ? "bg-zinc-900 text-white"
-                              : "bg-zinc-900/[0.06] text-zinc-800 hover:bg-zinc-900/10"
+                            paperTheme === "noir"
+                              ? playingVoicePhotoId === photo.id
+                                ? "bg-white text-zinc-950"
+                                : "bg-white/10 text-zinc-100 hover:bg-white/15"
+                              : playingVoicePhotoId === photo.id
+                                ? "bg-zinc-900 text-white"
+                                : "bg-zinc-900/[0.06] text-zinc-800 hover:bg-zinc-900/10"
                           }`}
                         >
                           <span className="inline-flex items-center gap-2">

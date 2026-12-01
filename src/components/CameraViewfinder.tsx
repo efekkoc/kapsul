@@ -7,6 +7,7 @@ import {
   CameraOff,
   Check,
   Clock,
+  Copy,
   Download,
   Grid3x3,
   Layers,
@@ -1920,7 +1921,7 @@ export function CameraViewfinder({
         {/* Mode Switcher (FOTO / VİDEO) + 5 Analog Filters */}
         {!isOutOfShots && (
           <div className="mx-auto mb-3.5 max-w-md space-y-2.5">
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2">
               <button
                 type="button"
                 disabled={isRecording}
@@ -2209,6 +2210,33 @@ export function CameraViewfinder({
               >
                 <Clock className="h-4 w-4" />
                 Süreyi +2 Saat Uzat
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const hostUrl = `${window.location.origin}/c/${capsule.slug}?host=${encodeURIComponent(
+                    hostToken
+                  )}`;
+                  try {
+                    await navigator.clipboard.writeText(hostUrl);
+                    showToast(
+                      isEn
+                        ? "Secret host link copied! Share only with co-hosts."
+                        : "Gizli yönetici linki kopyalandı! Sadece kendin veya diğer organizatörle paylaş.",
+                      "success",
+                      3200
+                    );
+                  } catch {
+                    showToast("Link kopyalanamadı.", "error");
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-black/45 px-4 py-2.5 text-xs font-medium text-zinc-200 transition active:scale-95 hover:border-white/25 hover:text-white"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {isEn
+                  ? "Copy Co-Host Transfer Link"
+                  : "Yönetici Linkini Kopyala (Başka Cihaz)"}
               </button>
 
               <div className="my-1 border-t border-white/10" />

@@ -14,6 +14,7 @@ import {
   markCapsulePinUnlocked,
   rememberCapsule,
   saveGuestForCapsule,
+  saveHostToken,
 } from "@/lib/guest";
 import { GuestOnboardingModal } from "@/components/GuestOnboardingModal";
 import { CameraViewfinder } from "@/components/CameraViewfinder";
@@ -63,10 +64,23 @@ export function CapsuleRoom({
   const [participantCount, setParticipantCount] = useState<number>(0);
   const [participants, setParticipants] = useState<HostParticipantStat[]>([]);
 
-  // Load saved guest identity, host token, PIN state & remember capsule in device history
+  // Load saved guest identity, host token (?host= transfer support), PIN state & remember capsule
   useEffect(() => {
+    let savedHost = getHostToken(capsule.slug);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlHost = params.get("host")?.trim();
+      if (urlHost && urlHost.length >= 8) {
+        saveHostToken(capsule.slug, urlHost);
+        savedHost = urlHost;
+        params.delete("host");
+        const cleanQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}`;
+        window.history.replaceState({}, "", cleanUrl);
+      }
+    }
+
     const saved = getSavedGuestForCapsule(capsule.slug);
-    const savedHost = getHostToken(capsule.slug);
     const unlocked =
       !capsule.has_pin || Boolean(savedHost) || isCapsulePinUnlocked(capsule.slug);
 
