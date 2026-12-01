@@ -77,8 +77,8 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 ### 1. Zero-Friction Event Capsules & Sharing
 - **Instant Creation:** Event title, host name, per-guest shot limit (`5 / 10 / 15 / 20`), reveal time presets (`Yarın 12:00`, `6 Saat Sonra`, `12 Saat Sonra`, or custom 1-by-1 date/time stepper), and **optional 4-digit PIN lock**.
 - **Dynamic WhatsApp / Social OG Cards:** Every `/c/[slug]` link generates a custom `1200×630` Monochrome Editorial preview image featuring the event title, host name, shot limit, and reveal time.
-- **Printable A5 QR Table Card (`1240×1754` PNG):** One-click printable wedding/party poster with large QR code, optional PIN badge, and instructions.
-- **Party Sharing & PWA:** One-tap WhatsApp invite, native `.ics` calendar reminder, `Kapsüllerim` device history, `TR / EN` instant language switcher, and full **iOS/Android PWA** install guide with custom PNG app icons.
+- **Printable A5 QR Table Card (`1240×1754` PNG) & Live Party TV Screen (`/c/[slug]/tv`):** One-click printable wedding/party poster plus a dedicated live kiosk/TV screen showing a giant QR code, countdown, and real-time shot counter during the event.
+- **Party Sharing, Join by Code & PWA:** One-tap WhatsApp invite, **Join with Capsule Code** on the home screen, native `.ics` calendar reminder, `Kapsüllerim` device history, `TR / EN` instant language switcher, and full **iOS/Android PWA** install guide with custom PNG app icons.
 
 ### 2. 60fps 35mm Disposable Camera, Double Exposure & Offline Mode
 - **Live Camera Only (60fps GPU Viewfinder):** Direct `getUserMedia` viewfinder — **no gallery uploads**, keeping every frame authentic to the moment.
@@ -89,7 +89,7 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
   - `800T` — **CineStill 800T** (tungsten cyan shadows & red-orange halation)
   - `SIZINTI` — **35mm Işık Sızıntısı** (authentic warm analog light leak)
 - **35mm Double Exposure (`ÇİFT POZ / 2X`):** Shoot frame 1 (displayed as a translucent viewfinder ghost), compose frame 2 on top, and blend both into a single artistic 35mm frame (uses only 1 shot).
-- **Super 8 Video (`8sn`) & Pro Controls:** 8-second video clips (`video/mp4` / `video/webm`), Apple-style `1.0x–4.0x` arc zoom wheel (`24MM–96MM`), pinch-to-zoom, tap-to-focus reticle, **iPhone-style Sun EV exposure slider (`-2.0` to `+2.0`)**, **3s / 10s Self-Timer**, `3×3` grid, rear LED torch & front warm screen selfie flash, Web Audio shutter sound, and `Space` / Volume key shutter support.
+- **Super 8 Video (`8sn`) & Pro Controls:** 8-second video clips (`video/mp4` / `video/webm`), **`4:3` / `1:1` / `9:16` Aspect Ratio** framing, **Retro Date Stamp (`ON/OFF`)**, Apple-style `1.0x–4.0x` arc zoom wheel (`24MM–96MM`), pinch-to-zoom, tap-to-focus reticle, **iPhone-style Sun EV exposure slider (`-2.0` to `+2.0`)**, **3s / 10s Self-Timer**, `3×3` grid, rear LED torch & front warm screen selfie flash, Web Audio shutter sound, and `Space` / Volume key shutter support.
 - **Offline IndexedDB Queue:** Captures taken in clubs, basements, or festivals without signal are safely queued in IndexedDB and auto-uploaded the instant connectivity returns.
 - **Host Live Dashboard & Lock Screen:** Live roll counter (`X kişi · Y poz`), interactive **"Shake Darkroom Envelope"** waiting experience when shots run out, and host-only controls to view **live per-guest shot counts**, trigger **early reveal**, **extend +2 hours**, or **permanently delete** the capsule.
 
@@ -98,7 +98,7 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 - **Interactive Physical Polaroids + Voice Memory Notes:** Tilted, taped Polaroid cards with guest filters, serialized emoji reactions (`❤️`, `🔥`, `😂`), author captions, and **8-second Voice Memory Notes (`🎙️`)** playable directly on each Polaroid.
 - **Host Photo Moderation:** Hosts can remove unwanted/accidental frames individually from the revealed gallery and storage.
 - **Fullscreen TV / Cinema Slideshow:** Auto-advancing dark cinema slideshow player with blurred ambient backdrop, progress bar, video playback, keyboard shortcuts, and fullscreen mode for living-room TVs & projectors.
-- **Darkroom Lab Report & Exports:** Event MVP stats, **2K Lossless Story Maker (`1440×2560` PNG)** with 3 templates & live preview, **Gecenin Reels'i (9:16 video recap)**, **35mm Darkroom Contact Sheet (`1600px` sprocketed film strip poster)**, and native Save to Photos / `.zip` archive download.
+- **Darkroom Lab Report & Exports:** Event MVP stats, **2K Lossless Story Maker (`1440×2560` PNG)** with 3 templates & single-photo Lightbox Story export, **Gecenin Reels'i (9:16 video recap)**, **35mm Darkroom Contact Sheet (`1600px` sprocketed film strip poster)**, and native Save to Photos / `.zip` archive download.
 
 ---
 

@@ -239,6 +239,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     null
   );
   const [isExportingContactSheet, setIsExportingContactSheet] = useState(false);
+  const [isSharingSingleStory, setIsSharingSingleStory] = useState(false);
   const [recordingVoicePhotoId, setRecordingVoicePhotoId] = useState<string | null>(
     null
   );
@@ -811,6 +812,64 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       showToast(isEn ? "Connection error." : "Bağlantı hatası.", "error");
     } finally {
       setDeletingPhotoId(null);
+    }
+  }
+
+  async function handleShareSingleStory(photo: RevealedPhoto) {
+    if (isSharingSingleStory || photo.mediaType === "video") return;
+    setIsSharingSingleStory(true);
+    try {
+      const blob = await generateStoryRecapBlob({
+        capsule,
+        photos: [photo],
+        totalPhotos: photos.length,
+        participantCount: gallery?.participantCount ?? 1,
+        template: "polaroid",
+      });
+      const fileName = `${sanitizeFilename(capsule.title)}-${sanitizeFilename(
+        photo.guestName
+      )}-story.png`;
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${capsule.title} — ${photo.guestName}`,
+          });
+          showToast(
+            isEn ? "Story card ready!" : "Story kartı hazır!",
+            "success"
+          );
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return;
+          }
+        }
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+      showToast(
+        isEn ? "Single Polaroid Story downloaded!" : "9:16 Story kartı indirildi!",
+        "success"
+      );
+    } catch {
+      showToast(
+        isEn ? "Could not create Story card." : "Story kartı oluşturulamadı.",
+        "error"
+      );
+    } finally {
+      setIsSharingSingleStory(false);
     }
   }
 
@@ -2176,6 +2235,23 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     <Trash2 className="h-4 w-4" />
                   </button>
                 )
+              )}
+              {activePhoto.mediaType !== "video" && (
+                <button
+                  type="button"
+                  onClick={() => handleShareSingleStory(activePhoto)}
+                  disabled={isSharingSingleStory}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-60"
+                >
+                  <Instagram className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {isSharingSingleStory
+                      ? "..."
+                      : isEn
+                        ? "Story (9:16)"
+                        : "Story'ye At"}
+                  </span>
+                </button>
               )}
               <button
                 type="button"

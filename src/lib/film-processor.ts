@@ -125,6 +125,8 @@ function canvasToBlob(
   });
 }
 
+export type CameraAspectRatio = "4:3" | "1:1" | "9:16";
+
 export interface CapturedExposureFrame {
   canvas: HTMLCanvasElement;
   previewUrl: string;
@@ -150,7 +152,12 @@ function applyExposureToCanvas(
 
 function grabVideoFrameCanvas(
   video: HTMLVideoElement,
-  options?: { mirror?: boolean; zoom?: number; exposureEv?: number }
+  options?: {
+    mirror?: boolean;
+    zoom?: number;
+    exposureEv?: number;
+    aspectRatio?: CameraAspectRatio;
+  }
 ): HTMLCanvasElement {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
@@ -159,9 +166,28 @@ function grabVideoFrameCanvas(
     throw new Error("Kamera görüntüsü henüz hazır değil.");
   }
 
+  const ratioMode = options?.aspectRatio ?? "4:3";
+  const targetRatio =
+    ratioMode === "1:1"
+      ? 1
+      : ratioMode === "9:16"
+        ? 9 / 16
+        : sourceHeight > sourceWidth
+          ? 3 / 4
+          : 4 / 3;
+
+  const srcRatio = sourceWidth / sourceHeight;
+  let baseW = sourceWidth;
+  let baseH = sourceHeight;
+  if (srcRatio > targetRatio) {
+    baseW = sourceHeight * targetRatio;
+  } else {
+    baseH = sourceWidth / targetRatio;
+  }
+
   const zoom = Math.max(1, Math.min(4, options?.zoom ?? 1));
-  const cropW = sourceWidth / zoom;
-  const cropH = sourceHeight / zoom;
+  const cropW = baseW / zoom;
+  const cropH = baseH / zoom;
   const cropX = (sourceWidth - cropW) / 2;
   const cropY = (sourceHeight - cropH) / 2;
 
@@ -198,7 +224,12 @@ function grabVideoFrameCanvas(
  */
 export async function captureRawExposureFrame(
   video: HTMLVideoElement,
-  options?: { mirror?: boolean; zoom?: number; exposureEv?: number }
+  options?: {
+    mirror?: boolean;
+    zoom?: number;
+    exposureEv?: number;
+    aspectRatio?: CameraAspectRatio;
+  }
 ): Promise<CapturedExposureFrame> {
   const canvas = grabVideoFrameCanvas(video, options);
   const blob = await canvasToBlob(canvas, "image/jpeg", 0.78);
@@ -224,6 +255,8 @@ export async function processVideoFrameToFilm(
     filmStock?: FilmStockId;
     zoom?: number;
     exposureEv?: number;
+    aspectRatio?: CameraAspectRatio;
+    showDateStamp?: boolean;
     firstExposureCanvas?: HTMLCanvasElement | null;
   }
 ): Promise<ProcessedFilmPhoto> {
@@ -232,6 +265,7 @@ export async function processVideoFrameToFilm(
     mirror: options?.mirror,
     zoom: options?.zoom,
     exposureEv: options?.exposureEv,
+    aspectRatio: options?.aspectRatio,
   });
 
   const width = frameCanvas.width;
@@ -443,26 +477,28 @@ export async function processVideoFrameToFilm(
   ctx.fillRect(0, 0, width, height);
 
   // 5. Retro glowing orange monospace date stamp (DD.MM.YYYY)
-  const stampText = formatRetroDateStamp(new Date());
-  const minSide = Math.min(width, height);
-  const fontSize = Math.max(18, Math.round(minSide * 0.038));
-  const marginX = Math.round(width * 0.045);
-  const marginY = Math.round(height * 0.042);
+  if (options?.showDateStamp !== false) {
+    const stampText = formatRetroDateStamp(new Date());
+    const minSide = Math.min(width, height);
+    const fontSize = Math.max(18, Math.round(minSide * 0.038));
+    const marginX = Math.round(width * 0.045);
+    const marginY = Math.round(height * 0.042);
 
-  ctx.save();
-  ctx.font = `700 ${fontSize}px "SF Mono", ui-monospace, "Courier New", monospace`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "bottom";
+    ctx.save();
+    ctx.font = `700 ${fontSize}px "SF Mono", ui-monospace, "Courier New", monospace`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
 
-  ctx.shadowColor = "rgba(255, 85, 0, 0.85)";
-  ctx.shadowBlur = Math.round(fontSize * 0.42);
-  ctx.fillStyle = "rgba(255, 118, 20, 0.94)";
-  ctx.fillText(stampText, width - marginX, height - marginY);
+    ctx.shadowColor = "rgba(255, 85, 0, 0.85)";
+    ctx.shadowBlur = Math.round(fontSize * 0.42);
+    ctx.fillStyle = "rgba(255, 118, 20, 0.94)";
+    ctx.fillText(stampText, width - marginX, height - marginY);
 
-  ctx.shadowBlur = Math.round(fontSize * 0.12);
-  ctx.fillStyle = "#FF8B2E";
-  ctx.fillText(stampText, width - marginX, height - marginY);
-  ctx.restore();
+    ctx.shadowBlur = Math.round(fontSize * 0.12);
+    ctx.fillStyle = "#FF8B2E";
+    ctx.fillText(stampText, width - marginX, height - marginY);
+    ctx.restore();
+  }
 
   // 6. Client-side compression to WebP (with JPEG fallback) targeting ~300–450 KB
   let mimeType: "image/webp" | "image/jpeg" = "image/webp";

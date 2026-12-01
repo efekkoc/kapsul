@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BellRing,
   CameraOff,
@@ -21,6 +22,7 @@ import {
   SwitchCamera,
   Timer,
   Trash2,
+  Tv,
   Users,
   Video,
   Volume2,
@@ -40,6 +42,7 @@ import {
   captureRawExposureFrame,
   FILM_STOCKS,
   processVideoFrameToFilm,
+  type CameraAspectRatio,
   type CapturedExposureFrame,
   type FilmStockId,
 } from "@/lib/film-processor";
@@ -166,6 +169,8 @@ export function CameraViewfinder({
   const [timerCountdown, setTimerCountdown] = useState<number | null>(null);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [aspectRatio, setAspectRatio] = useState<CameraAspectRatio>("4:3");
+  const [showDateStamp, setShowDateStamp] = useState<boolean>(true);
   const [exposureEv, setExposureEv] = useState<number>(0);
   const [showExposureSlider, setShowExposureSlider] = useState<boolean>(false);
   const exposureHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -763,6 +768,7 @@ export function CameraViewfinder({
           mirror: facingMode === "user",
           zoom: hwZoomSupportedRef.current ? 1 : zoom,
           exposureEv,
+          aspectRatio,
         });
         setDoubleExposureFirstShot(firstFrame);
         showToast("1/2 poz yakalandı! Üstüne 2. pozu çek.", "info", 2400);
@@ -775,6 +781,8 @@ export function CameraViewfinder({
         // If native hardware zoom is active on the camera track, don't double-crop digitally
         zoom: hwZoomSupportedRef.current ? 1 : zoom,
         exposureEv,
+        aspectRatio,
+        showDateStamp,
         firstExposureCanvas: doubleExposureFirstShot?.canvas ?? null,
       });
 
@@ -1307,14 +1315,35 @@ export function CameraViewfinder({
         )}
 
         {/* Live Retro 35mm Orange Date Stamp Preview */}
-        {!isOutOfShots && cameraReady && !pendingShot && captureMode === "photo" && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-16 right-6 z-10 font-mono text-[11px] font-bold tracking-widest text-[#FF8B2E]/90 drop-shadow-[0_0_8px_rgba(255,95,0,0.85)] sm:right-10"
-          >
-            {new Date().toLocaleDateString("tr-TR")}
-          </div>
-        )}
+        {!isOutOfShots &&
+          cameraReady &&
+          !pendingShot &&
+          captureMode === "photo" &&
+          showDateStamp && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-16 right-6 z-10 font-mono text-[11px] font-bold tracking-widest text-[#FF8B2E]/90 drop-shadow-[0_0_8px_rgba(255,95,0,0.85)] sm:right-10"
+            >
+              {new Date().toLocaleDateString("tr-TR")}
+            </div>
+          )}
+
+        {/* Aspect Ratio Framing Guide (1:1 or 9:16) */}
+        {!isOutOfShots &&
+          cameraReady &&
+          !pendingShot &&
+          captureMode === "photo" &&
+          aspectRatio !== "4:3" && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+              <div
+                className={`border border-white/45 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)] transition-all duration-200 ${
+                  aspectRatio === "1:1"
+                    ? "aspect-square w-[min(82vw,52dvh)] rounded-sm"
+                    : "aspect-[9/16] h-[78%] rounded-sm"
+                }`}
+              />
+            </div>
+          )}
 
         {/* Recording indicator pill */}
         {isRecording && (
@@ -1891,7 +1920,7 @@ export function CameraViewfinder({
         {/* Mode Switcher (FOTO / VİDEO) + 5 Analog Filters */}
         {!isOutOfShots && (
           <div className="mx-auto mb-3.5 max-w-md space-y-2.5">
-            <div className="flex items-center justify-center gap-5">
+            <div className="flex items-center justify-center gap-4">
               <button
                 type="button"
                 disabled={isRecording}
@@ -1953,6 +1982,56 @@ export function CameraViewfinder({
               >
                 {isEn ? "VIDEO (8S)" : "VİDEO (8SN)"}
               </button>
+
+              {captureMode === "photo" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAspectRatio((prev) => {
+                        const next: CameraAspectRatio =
+                          prev === "4:3" ? "1:1" : prev === "1:1" ? "9:16" : "4:3";
+                        showToast(
+                          isEn ? `Frame: ${next}` : `Kadraj: ${next}`,
+                          "info",
+                          1200
+                        );
+                        return next;
+                      });
+                    }}
+                    className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200 transition hover:border-white/30 hover:text-white"
+                  >
+                    {aspectRatio}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDateStamp((d) => {
+                        const next = !d;
+                        showToast(
+                          next
+                            ? isEn
+                              ? "Date stamp ON"
+                              : "Tarih damgası açık"
+                            : isEn
+                              ? "Date stamp OFF"
+                              : "Tarih damgası kapalı",
+                          "info",
+                          1200
+                        );
+                        return next;
+                      });
+                    }}
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                      showDateStamp
+                        ? "border-[#FF8B2E]/50 bg-[#FF8B2E]/15 text-[#FF8B2E]"
+                        : "border-white/12 bg-white/[0.04] text-zinc-500"
+                    }`}
+                  >
+                    {isEn ? "DATE" : "TARİH"}
+                  </button>
+                </>
+              )}
             </div>
 
             {captureMode === "photo" && (
@@ -2231,6 +2310,14 @@ export function CameraViewfinder({
                 <Download className="h-3.5 w-3.5" />
                 Masa Kartı İndir (QR Poster)
               </button>
+
+              <Link
+                href={`/c/${capsule.slug}/tv`}
+                className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-black/45 px-4 py-2.5 text-xs font-medium text-zinc-200 transition hover:border-white/25 hover:text-white"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                {isEn ? "Live Party TV Screen" : "Canlı Parti Ekranı (TV)"}
+              </Link>
             </div>
           </div>
         </div>

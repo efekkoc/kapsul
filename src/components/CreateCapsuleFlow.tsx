@@ -15,11 +15,13 @@ import {
   Download,
   Film,
   History,
+  KeyRound,
   Lock,
   MessageCircle,
   Minus,
   Plus,
   Sparkles,
+  Tv,
   User,
   CalendarClock,
   ArrowLeft,
@@ -82,6 +84,9 @@ export function CreateCapsuleFlow() {
   const [copied, setCopied] = useState(false);
   const [recentCapsules, setRecentCapsules] = useState<RecentCapsuleEntry[]>([]);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showJoinCodeModal, setShowJoinCodeModal] = useState(false);
+  const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [joiningByCode, setJoiningByCode] = useState(false);
 
   useEffect(() => {
     setRecentCapsules(getRecentCapsules());
@@ -420,6 +425,16 @@ export function CreateCapsuleFlow() {
                   <BellRing className="h-3.5 w-3.5" />
                   Yıkanma Saatini Takvime Ekle
                 </a>
+
+                <Link
+                  href={`/c/${createdCapsule.slug}/tv`}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-5 py-3 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                >
+                  <Tv className="h-3.5 w-3.5" />
+                  {isEn
+                    ? "Open Live Party TV Screen"
+                    : "Canlı Parti Ekranını Aç (TV / Projeksiyon)"}
+                </Link>
               </div>
             </div>
           </main>
@@ -450,9 +465,19 @@ export function CreateCapsuleFlow() {
               Kapsül
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <LanguageSwitchButton />
             <PwaInstallGuide />
+            <button
+              type="button"
+              onClick={() => setShowJoinCodeModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {isEn ? "Join Code" : "Kodla Katıl"}
+              </span>
+            </button>
             {recentCapsules.length > 0 && (
               <button
                 type="button"
@@ -841,6 +866,111 @@ export function CreateCapsuleFlow() {
           Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt
         </footer>
       </div>
+
+      {/* Join By Code Modal */}
+      {showJoinCodeModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !joiningByCode && setShowJoinCodeModal(false)}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-4 backdrop-blur-xl sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  {isEn ? "Join with Capsule Code" : "Kapsül Koduyla Katıl"}
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  {isEn
+                    ? "Enter the short code or paste a capsule link"
+                    : "Kısa kapsül kodunu yaz veya linki yapıştır"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowJoinCodeModal(false)}
+                aria-label="Kapat"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (joiningByCode) return;
+                const raw = joinCodeInput.trim();
+                const match = raw.match(/\/c\/([a-z0-9-]+)/i);
+                const slug = (match ? match[1] : raw)
+                  .toLowerCase()
+                  .replace(/[^a-z0-9-]/g, "");
+                if (!slug || slug.length < 3) {
+                  showToast(
+                    isEn
+                      ? "Please enter a valid capsule code."
+                      : "Geçerli bir kapsül kodu yaz.",
+                    "error"
+                  );
+                  return;
+                }
+                setJoiningByCode(true);
+                try {
+                  const res = await fetch(
+                    `/api/capsules/${encodeURIComponent(slug)}`,
+                    { cache: "no-store" }
+                  );
+                  if (!res.ok) {
+                    showToast(
+                      isEn
+                        ? "Capsule not found. Check the code."
+                        : "Bu kodla bir kapsül bulunamadı.",
+                      "error"
+                    );
+                    return;
+                  }
+                  setShowJoinCodeModal(false);
+                  router.push(`/c/${slug}`);
+                } catch {
+                  showToast(
+                    isEn ? "Connection error." : "Bağlantı hatası.",
+                    "error"
+                  );
+                } finally {
+                  setJoiningByCode(false);
+                }
+              }}
+              className="mt-4 space-y-3"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value)}
+                placeholder={isEn ? "e.g. 554kzb3" : "Örn: 554kzb3"}
+                className="w-full rounded-2xl border border-white/15 bg-black/60 px-4 py-3 text-center font-mono text-base font-semibold tracking-[0.18em] text-white placeholder:tracking-normal placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={joiningByCode}
+                className="w-full rounded-2xl bg-white py-3 text-sm font-semibold text-zinc-950 transition active:scale-95 hover:bg-zinc-200 disabled:opacity-60"
+              >
+                {joiningByCode
+                  ? isEn
+                    ? "Checking..."
+                    : "Kontrol Ediliyor..."
+                  : isEn
+                    ? "Open Capsule"
+                    : "Kapsüle Gir"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Kapsüllerim (Device History Modal) */}
       {showHistoryModal && (
