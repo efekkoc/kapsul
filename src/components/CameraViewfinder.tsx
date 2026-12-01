@@ -60,6 +60,7 @@ import {
   LanguageSwitchButton,
   useLanguage,
 } from "@/components/LanguageProvider";
+import { forgetCapsule } from "@/lib/guest";
 
 interface CameraViewfinderProps {
   capsule: CapsuleRecord;
@@ -463,6 +464,7 @@ export function CameraViewfinder({
         showToast(data.error || "Kapsül silinemedi.", "error");
         return;
       }
+      forgetCapsule(capsule.slug);
       setShowHostModal(false);
       setConfirmDeleteCapsule(false);
       showToast("Kapsül ve tüm fotoğraflar kalıcı olarak silindi.", "success");

@@ -124,6 +124,32 @@ export function rememberCapsule(entry: {
   }
 }
 
+/**
+ * Removes a capsule from this device's "Kapsüllerim" history.
+ */
+export function forgetCapsule(slug: string): RecentCapsuleEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const next = getRecentCapsules().filter((c) => c.slug !== slug);
+    window.localStorage.setItem(RECENT_CAPSULES_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return getRecentCapsules();
+  }
+}
+
+/**
+ * Clears all saved capsules from this device's "Kapsüllerim" history.
+ */
+export function clearRecentCapsules(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(RECENT_CAPSULES_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function saveHostToken(slug: string, token: string): void {
   if (typeof window === "undefined") return;
   try {

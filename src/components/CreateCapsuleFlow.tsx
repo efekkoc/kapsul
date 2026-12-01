@@ -21,6 +21,7 @@ import {
   Minus,
   Plus,
   Sparkles,
+  Trash2,
   Tv,
   User,
   CalendarClock,
@@ -35,6 +36,8 @@ import {
   type RevealPresetId,
 } from "@/lib/time";
 import {
+  clearRecentCapsules,
+  forgetCapsule,
   getRecentCapsules,
   rememberCapsule,
   saveGuestForCapsule,
@@ -1037,39 +1040,85 @@ export function CreateCapsuleFlow() {
               {recentCapsules.map((item) => {
                 const revealed = Date.now() >= new Date(item.revealAt).getTime();
                 return (
-                  <Link
+                  <div
                     key={item.slug}
-                    href={`/c/${item.slug}`}
-                    onClick={() => setShowHistoryModal(false)}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 transition hover:border-white/25 hover:bg-white/[0.08]"
+                    className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] pr-2.5 transition hover:border-white/25 hover:bg-white/[0.08]"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-white">
-                        {item.title}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-zinc-400">
-                        {item.createdBy} · {formatTurkishDateTime(item.revealAt)}
-                      </div>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold ${
-                        revealed
-                          ? "bg-white text-zinc-950"
-                          : "border border-white/15 bg-black/50 text-zinc-300"
-                      }`}
+                    <Link
+                      href={`/c/${item.slug}`}
+                      onClick={() => setShowHistoryModal(false)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 pl-4"
                     >
-                      {revealed
-                        ? isEn
-                          ? "DEVELOPED"
-                          : "YIKANDI"
-                        : isEn
-                          ? "LOCKED"
-                          : "KİLİTLİ"}
-                    </span>
-                  </Link>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-white">
+                          {item.title}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-400">
+                          {item.createdBy} · {formatTurkishDateTime(item.revealAt)}
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold ${
+                          revealed
+                            ? "bg-white text-zinc-950"
+                            : "border border-white/15 bg-black/50 text-zinc-300"
+                        }`}
+                      >
+                        {revealed
+                          ? isEn
+                            ? "DEVELOPED"
+                            : "YIKANDI"
+                          : isEn
+                            ? "LOCKED"
+                            : "KİLİTLİ"}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = forgetCapsule(item.slug);
+                        setRecentCapsules(next);
+                        showToast(
+                          isEn
+                            ? "Removed from My Capsules."
+                            : "Kapsül listeden kaldırıldı.",
+                          "success"
+                        );
+                        if (next.length === 0) {
+                          setShowHistoryModal(false);
+                        }
+                      }}
+                      aria-label={isEn ? "Remove capsule" : "Kapsülü listeden kaldır"}
+                      title={isEn ? "Remove from list" : "Listeden kaldır"}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
+
+            {recentCapsules.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearRecentCapsules();
+                  setRecentCapsules([]);
+                  setShowHistoryModal(false);
+                  showToast(
+                    isEn
+                      ? "Capsule history cleared."
+                      : "Kapsül geçmişi temizlendi.",
+                    "success"
+                  );
+                }}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-medium text-zinc-400 transition hover:border-rose-500/35 hover:bg-rose-500/10 hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {isEn ? "Clear All History" : "Tüm Geçmişi Temizle"}
+              </button>
+            )}
           </div>
         </div>
       )}
