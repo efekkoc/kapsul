@@ -52,11 +52,11 @@ import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 const SHOT_OPTIONS = [5, 10, 15, 20] as const;
 
-const REVEAL_PRESETS: { id: RevealPresetId; label: string }[] = [
-  { id: "tomorrow_noon", label: "Yarın 12:00" },
-  { id: "in_6h", label: "6 Saat Sonra" },
-  { id: "in_12h", label: "12 Saat Sonra" },
-  { id: "custom", label: "Özel Tarih" },
+const REVEAL_PRESETS: { id: RevealPresetId; label: string; enLabel: string }[] = [
+  { id: "tomorrow_noon", label: "Yarın 12:00", enLabel: "Tomorrow 12:00" },
+  { id: "in_6h", label: "6 Saat Sonra", enLabel: "In 6 Hours" },
+  { id: "in_12h", label: "12 Saat Sonra", enLabel: "In 12 Hours" },
+  { id: "custom", label: "Özel Tarih", enLabel: "Custom Date" },
 ];
 
 export function CreateCapsuleFlow() {
@@ -296,7 +296,7 @@ export function CreateCapsuleFlow() {
               className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.1] hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Yeni Kapsül
+              {isEn ? "New Capsule" : "Yeni Kapsül"}
             </button>
           </header>
 
@@ -304,30 +304,32 @@ export function CreateCapsuleFlow() {
             <div className="rounded-[28px] border border-white/[0.12] bg-white/[0.045] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-medium tracking-wide text-zinc-100">
                 <Sparkles className="h-3 w-3 text-white" />
-                Kapsül Oluşturuldu
+                {isEn ? "Capsule Created" : "Kapsül Oluşturuldu"}
               </div>
 
               <h1 className="text-2xl font-semibold tracking-tight text-white">
                 {createdCapsule.title}
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
-                Linki grupta paylaş; herkes uygulama indirmeden anı yakalasın.
+                {isEn
+                  ? "Share this link in your group so everyone can shoot without installing an app."
+                  : "Linki grupta paylaş; herkes uygulama indirmeden anı yakalasın."}
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-2.5">
                 <div className="rounded-2xl border border-white/[0.08] bg-black/35 p-3.5">
                   <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
                     <Film className="h-3 w-3 text-zinc-300" />
-                    Kişi Başı Poz
+                    {isEn ? "Shots / Guest" : "Kişi Başı Poz"}
                   </div>
                   <div className="mt-1.5 font-mono text-base font-semibold text-white">
-                    {createdCapsule.max_shots} poz
+                    {createdCapsule.max_shots} {isEn ? "shots" : "poz"}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/[0.08] bg-black/35 p-3.5">
                   <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
                     <Clock className="h-3 w-3 text-zinc-300" />
-                    Yıkanma Saati
+                    {isEn ? "Reveal Time" : "Yıkanma Saati"}
                   </div>
                   <div className="mt-1.5 truncate text-sm font-semibold text-white">
                     {formatTurkishDateTime(createdCapsule.reveal_at)}
@@ -392,7 +394,9 @@ export function CreateCapsuleFlow() {
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[11px] font-medium text-zinc-200 transition active:scale-95 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Masa Kartı İndir (QR Poster)
+                    {isEn
+                      ? "Download Table Card (QR Poster)"
+                      : "Masa Kartı İndir (QR Poster)"}
                   </button>
                 </div>
               </div>
@@ -404,7 +408,7 @@ export function CreateCapsuleFlow() {
                   className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_30px_rgba(255,255,255,0.16)] transition active:scale-[0.98] hover:bg-zinc-200"
                 >
                   <Camera className="h-4 w-4" />
-                  Kamerayı Aç
+                  {isEn ? "Open Camera" : "Kamerayı Aç"}
                 </button>
 
                 <button
@@ -413,7 +417,7 @@ export function CreateCapsuleFlow() {
                   className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-xl transition active:scale-[0.98] hover:border-white/30 hover:bg-white/[0.14]"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  WhatsApp&apos;ta Paylaş
+                  {isEn ? "Share on WhatsApp" : "WhatsApp'ta Paylaş"}
                 </button>
 
                 <button
@@ -424,12 +428,12 @@ export function CreateCapsuleFlow() {
                   {copied ? (
                     <>
                       <Check className="h-4 w-4 text-white" />
-                      Link Kopyalandı
+                      {isEn ? "Link Copied" : "Link Kopyalandı"}
                     </>
                   ) : (
                     <>
                       <Copy className="h-4 w-4 text-zinc-400" />
-                      Linki Kopyala
+                      {isEn ? "Copy Link" : "Linki Kopyala"}
                     </>
                   )}
                 </button>
@@ -439,7 +443,9 @@ export function CreateCapsuleFlow() {
                   className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.06] bg-transparent px-5 py-3 text-xs font-medium text-zinc-400 transition hover:border-white/15 hover:text-zinc-200"
                 >
                   <BellRing className="h-3.5 w-3.5" />
-                  Yıkanma Saatini Takvime Ekle
+                  {isEn
+                    ? "Add Reveal Time to Calendar"
+                    : "Yıkanma Saatini Takvime Ekle"}
                 </a>
 
                 <Link
@@ -580,10 +586,10 @@ export function CreateCapsuleFlow() {
               <div className="mb-2 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
                   <Camera className="h-3.5 w-3.5 text-zinc-400" />
-                  Kişi Başı Poz Hakkı
+                  {isEn ? "Shots per Guest" : "Kişi Başı Poz Hakkı"}
                 </span>
                 <span className="font-mono text-xs text-zinc-300">
-                  {maxShots} poz
+                  {maxShots} {isEn ? "shots" : "poz"}
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2">
@@ -612,7 +618,7 @@ export function CreateCapsuleFlow() {
               <div className="mb-2 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
                   <CalendarClock className="h-3.5 w-3.5 text-zinc-400" />
-                  Filmin Yıkanma Saati
+                  {isEn ? "Film Reveal Time" : "Filmin Yıkanma Saati"}
                 </span>
                 <span className="text-[11px] text-zinc-400">
                   {previewRevealLabel}
@@ -647,7 +653,7 @@ export function CreateCapsuleFlow() {
                           : "border-white/[0.1] bg-black/35 text-zinc-400 hover:border-white/25 hover:text-zinc-100"
                       }`}
                     >
-                      {preset.label}
+                      {isEn ? preset.enLabel : preset.label}
                     </button>
                   );
                 })}
@@ -812,10 +818,14 @@ export function CreateCapsuleFlow() {
                   <Lock className="h-3.5 w-3.5 text-zinc-400" />
                   <div>
                     <div className="text-xs font-medium text-zinc-200">
-                      Giriş Şifresi (İsteğe Bağlı)
+                      {isEn
+                        ? "Access PIN (Optional)"
+                        : "Giriş Şifresi (İsteğe Bağlı)"}
                     </div>
                     <div className="text-[10px] text-zinc-500">
-                      Sadece 4 haneli şifreyi bilenler katılsın
+                      {isEn
+                        ? "Only guests with the 4-digit PIN can join"
+                        : "Sadece 4 haneli şifreyi bilenler katılsın"}
                     </div>
                   </div>
                 </div>
@@ -879,7 +889,9 @@ export function CreateCapsuleFlow() {
         </main>
 
         <footer className="text-center text-[11px] text-zinc-500">
-          Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt
+          {isEn
+            ? "Live camera only · No gallery uploads · 35mm analog effects"
+            : "Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt"}
         </footer>
       </div>
 
@@ -1003,10 +1015,12 @@ export function CreateCapsuleFlow() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  Kapsüllerim
+                  {isEn ? "My Capsules" : "Kapsüllerim"}
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Bu cihazdan katıldığın son kapsüller
+                  {isEn
+                    ? "Recent capsules joined from this device"
+                    : "Bu cihazdan katıldığın son kapsüller"}
                 </p>
               </div>
               <button
@@ -1044,7 +1058,13 @@ export function CreateCapsuleFlow() {
                           : "border border-white/15 bg-black/50 text-zinc-300"
                       }`}
                     >
-                      {revealed ? "YIKANDI" : "KİLİTLİ"}
+                      {revealed
+                        ? isEn
+                          ? "DEVELOPED"
+                          : "YIKANDI"
+                        : isEn
+                          ? "LOCKED"
+                          : "KİLİTLİ"}
                     </span>
                   </Link>
                 );

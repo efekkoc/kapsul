@@ -1336,7 +1336,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
             <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 font-mono text-[10px] tracking-[0.2em] text-zinc-200 uppercase">
               <Sparkles className="h-3 w-3" />
-              35MM BANYO TAMAMLANDI
+              {isEn ? "35MM FILM DEVELOPED" : "35MM BANYO TAMAMLANDI"}
             </div>
 
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white">
@@ -1344,8 +1344,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-zinc-400">
               <span className="text-zinc-200">{capsule.created_by}</span>{" "}
-              tarafından kilitlenen film rulosu yıkandı ve baskılar zarfa
-              yerleştirildi.
+              {isEn
+                ? "locked this film roll. It's developed and the prints are in the envelope."
+                : "tarafından kilitlenen film rulosu yıkandı ve baskılar zarfa yerleştirildi."}
             </p>
 
             {/* Quick envelope stamp stats */}
@@ -1355,7 +1356,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   {loading ? "—" : gallery?.totalPhotos ?? 0}
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-400">
-                  Baskı Hazır
+                  {isEn ? "Prints Ready" : "Baskı Hazır"}
                 </div>
               </div>
               <div className="rounded-2xl border border-white/10 bg-black/45 px-4 py-3">
@@ -1363,7 +1364,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   {loading ? "—" : gallery?.participantCount ?? 0}
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-400">
-                  Katılımcı
+                  {isEn ? "Guests" : "Katılımcı"}
                 </div>
               </div>
             </div>
@@ -1375,7 +1376,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               className="mt-7 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-4 text-sm font-semibold text-zinc-950 shadow-[0_12px_40px_rgba(255,255,255,0.22)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-60"
             >
               <Sparkles className="h-4 w-4" />
-              {loading ? "Film Banyodan Çıkarılıyor..." : "Zarfı Aç & Filmi Gör"}
+              {loading
+                ? isEn
+                  ? "Developing Film..."
+                  : "Film Banyodan Çıkarılıyor..."
+                : isEn
+                ? "Open Envelope & View Film"
+                : "Zarfı Aç & Filmi Gör"}
             </button>
 
             <p className="mt-4 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
@@ -1458,7 +1465,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-xs font-semibold text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35 hover:bg-white/[0.14]"
                   >
                     <Tv className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">Slayt (TV)</span>
+                    <span className="hidden md:inline">
+                      {isEn ? "Slideshow (TV)" : "Slayt (TV)"}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1471,7 +1480,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     ) : (
                       <Instagram className="h-3.5 w-3.5" />
                     )}
-                    <span className="hidden sm:inline">Story Kartı</span>
+                    <span className="hidden sm:inline">
+                      {isEn ? "Story Card" : "Story Kartı"}
+                    </span>
                   </button>
 
                   <button
@@ -1484,13 +1495,15 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       <>
                         <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
                         {zipProgress
-                          ? `Hazırlanıyor (${zipProgress.done}/${zipProgress.total})`
+                          ? `${isEn ? "Preparing" : "Hazırlanıyor"} (${zipProgress.done}/${zipProgress.total})`
+                          : isEn
+                          ? "Preparing..."
                           : "Hazırlanıyor..."}
                       </>
                     ) : (
                       <>
                         <Download className="h-3.5 w-3.5" />
-                        Fotoğraflara Kaydet
+                        {isEn ? "Save to Photos" : "Fotoğraflara Kaydet"}
                       </>
                     )}
                   </button>
@@ -1505,7 +1518,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
           <section className="mb-12 text-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-1 font-mono text-[11px] tracking-widest text-zinc-200 uppercase backdrop-blur-xl">
               <Sparkles className="h-3 w-3" />
-              Film Yıkandı!
+              {isEn ? "Film Developed!" : "Film Yıkandı!"}
             </div>
 
             <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
@@ -1515,8 +1528,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               <strong className="font-medium text-zinc-200">
                 {capsule.created_by}
               </strong>{" "}
-              ev sahipliğinde yakalanan tüm 35mm analog kareler burada. Herhangi
-              bir baskıya dokunup yakından inceleyebilirsin.
+              {isEn
+                ? "hosted this capsule. Every 35mm analog shot is here — tap any print to view it up close."
+                : "ev sahipliğinde yakalanan tüm 35mm analog kareler burada. Herhangi bir baskıya dokunup yakından inceleyebilirsin."}
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -1525,7 +1539,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <span className="font-mono font-semibold text-white">
                   {gallery?.totalPhotos ?? 0}
                 </span>
-                <span className="text-zinc-400">Poz</span>
+                <span className="text-zinc-400">{isEn ? "Shots" : "Poz"}</span>
               </div>
 
               <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-medium text-zinc-200 backdrop-blur-xl">
@@ -1533,7 +1547,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                 <span className="font-mono font-semibold text-white">
                   {gallery?.participantCount ?? 0}
                 </span>
-                <span className="text-zinc-400">Katılımcı</span>
+                <span className="text-zinc-400">
+                  {isEn ? "Guests" : "Katılımcı"}
+                </span>
               </div>
 
               <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2 text-xs font-medium text-zinc-200 backdrop-blur-xl">
@@ -2122,24 +2138,24 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     </div>
                     <div>
                       <div className="font-mono text-[11px] tracking-widest text-zinc-400 uppercase">
-                        KAPSÜL BANYO LABORATUVARI
+                        {isEn ? "KAPSÜL FILM LAB" : "KAPSÜL BANYO LABORATUVARI"}
                       </div>
                       <h2 className="text-lg font-semibold tracking-tight text-white">
-                        Film Makarası Raporu
+                        {isEn ? "Film Roll Report" : "Film Makarası Raporu"}
                       </h2>
                     </div>
                   </div>
 
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-white">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    YIKANDI
+                    {isEn ? "DEVELOPED" : "YIKANDI"}
                   </div>
                 </div>
 
                 <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
                     <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                      TOPLAM POZ
+                      {isEn ? "TOTAL SHOTS" : "TOPLAM POZ"}
                     </div>
                     <div className="mt-1 font-mono text-lg font-semibold text-white">
                       {photos.length}
@@ -2148,7 +2164,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
                   <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
                     <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                      KATILIMCI
+                      {isEn ? "GUESTS" : "KATILIMCI"}
                     </div>
                     <div className="mt-1 font-mono text-lg font-semibold text-white">
                       {gallery?.participantCount ?? 0}
@@ -2157,7 +2173,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
                   <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
                     <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                      İLK POZ
+                      {isEn ? "FIRST SHOT" : "İLK POZ"}
                     </div>
                     <div className="mt-1 font-mono text-lg font-semibold text-white">
                       {labStats.firstShotTime ?? "—"}
@@ -2166,7 +2182,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
 
                   <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-3.5">
                     <div className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
-                      SON POZ
+                      {isEn ? "LAST SHOT" : "SON POZ"}
                     </div>
                     <div className="mt-1 font-mono text-lg font-semibold text-white">
                       {labStats.lastShotTime ?? "—"}
@@ -2182,7 +2198,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       </div>
                       <div>
                         <div className="font-mono text-[10px] tracking-widest text-zinc-400 uppercase">
-                          GECENİN FOTOĞRAFÇISI
+                          {isEn ? "PHOTOGRAPHER OF THE NIGHT" : "GECENİN FOTOĞRAFÇISI"}
                         </div>
                         <div className="text-sm font-semibold text-white">
                           {labStats.topPhotographer.name}
@@ -2190,7 +2206,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       </div>
                     </div>
                     <span className="rounded-full border border-white/15 bg-black/40 px-3 py-1 font-mono text-xs font-semibold text-zinc-100">
-                      {labStats.topPhotographer.count} poz
+                      {labStats.topPhotographer.count} {isEn ? "shots" : "poz"}
                     </span>
                   </div>
                 )}
@@ -2229,7 +2245,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-widest text-zinc-400 uppercase">
                           <Trophy className="h-3 w-3 text-white" />
-                          GECENİN EN BEĞENİLEN KARESİ
+                          {isEn ? "MOST LIKED SHOT" : "GECENİN EN BEĞENİLEN KARESİ"}
                         </div>
                         <div className="truncate text-sm font-semibold text-white">
                           {labStats.mostReacted.photo.guestName}
@@ -2240,7 +2256,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       </div>
                     </div>
                     <span className="shrink-0 rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-zinc-950">
-                      {labStats.mostReacted.total} tepki
+                      {labStats.mostReacted.total} {isEn ? "reactions" : "tepki"}
                     </span>
                   </button>
                 )}
@@ -2254,11 +2270,12 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               <Aperture className="h-6 w-6 text-white" />
             </div>
             <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              Bir sonraki buluşma için hazır mısın?
+              {isEn ? "Ready for the next hangout?" : "Bir sonraki buluşma için hazır mısın?"}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-zinc-400">
-              Saniyeler içinde kendi tek kullanımlık film kapsülünü oluştur,
-              arkadaşlarına tek linkle gönder.
+              {isEn
+                ? "Create your own disposable film capsule in seconds and share it with friends via a single link."
+                : "Saniyeler içinde kendi tek kullanımlık film kapsülünü oluştur, arkadaşlarına tek linkle gönder."}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -2285,7 +2302,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35"
                   >
                     <Tv className="h-4 w-4 text-zinc-200" />
-                    Slayt Gösterisi (TV Modu)
+                    {isEn ? "Slideshow (TV Mode)" : "Slayt Gösterisi (TV Modu)"}
                   </button>
                   <button
                     type="button"
@@ -2294,7 +2311,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
                   >
                     <Instagram className="h-4 w-4 text-zinc-200" />
-                    Story Kartı Oluştur (9:16)
+                    {isEn ? "Create Story Card (9:16)" : "Story Kartı Oluştur (9:16)"}
                   </button>
                   <button
                     type="button"
@@ -2305,12 +2322,14 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     {isExportingReels ? (
                       <>
                         <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                        Reels Hazırlanıyor (%{reelsProgress})
+                        {isEn
+                          ? `Preparing Reels (${reelsProgress}%)`
+                          : `Reels Hazırlanıyor (%${reelsProgress})`}
                       </>
                     ) : (
                       <>
                         <Clapperboard className="h-4 w-4 text-zinc-200" />
-                        Gecenin Reels&apos;i (Video)
+                        {isEn ? "Night's Reels (Video)" : "Gecenin Reels'i (Video)"}
                       </>
                     )}
                   </button>
@@ -2339,7 +2358,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-black/40 px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/30 disabled:opacity-60"
                   >
                     <FolderArchive className="h-4 w-4 text-zinc-300" />
-                    Tümünü İndir (ZIP)
+                    {isEn ? "Download All (ZIP)" : "Tümünü İndir (ZIP)"}
                   </button>
                 </>
               )}
@@ -2368,11 +2387,21 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  {storyPreview ? "Story Önizlemesi" : "Story Kartı Oluştur"}
+                  {storyPreview
+                    ? isEn
+                      ? "Story Preview"
+                      : "Story Önizlemesi"
+                    : isEn
+                    ? "Create Story Card"
+                    : "Story Kartı Oluştur"}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
                   {storyPreview
-                    ? "Şablonu anında değiştirebilir veya kaydedebilirsin"
+                    ? isEn
+                      ? "Switch templates instantly or save your card"
+                      : "Şablonu anında değiştirebilir veya kaydedebilirsin"
+                    : isEn
+                    ? `Select 1 to 6 photos (${selectedStoryIds.length}/6 selected)`
                     : `1 ile 6 fotoğraf seç (${selectedStoryIds.length}/6 seçili)`}
                 </p>
               </div>
@@ -2382,7 +2411,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   clearStoryPreview();
                   setShowStoryPicker(false);
                 }}
-                aria-label="Kapat"
+                aria-label={isEn ? "Close" : "Kapat"}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -2448,7 +2477,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     onClick={() => clearStoryPreview()}
                     className="flex-1 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/[0.12] disabled:opacity-50"
                   >
-                    Fotoğrafları Değiştir
+                    {isEn ? "Change Photos" : "Fotoğrafları Değiştir"}
                   </button>
                   <button
                     type="button"
@@ -2457,7 +2486,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     className="flex flex-[1.4] items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_rgba(255,255,255,0.18)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-50"
                   >
                     <Download className="h-4 w-4" />
-                    {isExportingStory ? "Kaydediliyor..." : "Kaydet / Paylaş"}
+                    {isExportingStory
+                      ? isEn
+                        ? "Saving..."
+                        : "Kaydediliyor..."
+                      : isEn
+                      ? "Save / Share"
+                      : "Kaydet / Paylaş"}
                   </button>
                 </div>
               </>
@@ -2509,12 +2544,14 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                   {isGeneratingPreview ? (
                     <>
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-950/30 border-t-zinc-950" />
-                      Önizleme Hazırlanıyor...
+                      {isEn ? "Preparing Preview..." : "Önizleme Hazırlanıyor..."}
                     </>
                   ) : (
                     <>
                       <Instagram className="h-4 w-4" />
-                      Önizle ({selectedStoryIds.length} Fotoğraf)
+                      {isEn
+                        ? `Preview (${selectedStoryIds.length} ${selectedStoryIds.length === 1 ? "Photo" : "Photos"})`
+                        : `Önizle (${selectedStoryIds.length} Fotoğraf)`}
                     </>
                   )}
                 </button>
@@ -2616,13 +2653,17 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
               >
                 <Download className="h-3.5 w-3.5" />
                 {downloadingSingleId === activePhoto.id
-                  ? "Hazırlanıyor..."
+                  ? isEn
+                    ? "Preparing..."
+                    : "Hazırlanıyor..."
+                  : isEn
+                  ? "Save"
                   : "Kaydet"}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveIndex(null)}
-                aria-label="Kapat"
+                aria-label={isEn ? "Close" : "Kapat"}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-200 transition hover:border-white/35 hover:text-white"
               >
                 <X className="h-4 w-4" />

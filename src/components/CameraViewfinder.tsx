@@ -1576,7 +1576,9 @@ export function CameraViewfinder({
               </button>
             </div>
             <p className="mt-2.5 text-[11px] text-zinc-400">
-              Tekrar çekersen poz hakkın eksilmez
+              {isEn
+                ? "Retaking won't use a shot"
+                : "Tekrar çekersen poz hakkın eksilmez"}
             </p>
           </div>
         )}
@@ -1585,7 +1587,9 @@ export function CameraViewfinder({
         {!isOutOfShots && !cameraReady && !cameraError && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#060607] px-6 text-center">
             <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white" />
-            <p className="text-sm text-zinc-400">Vizör hazırlanıyor...</p>
+            <p className="text-sm text-zinc-400">
+              {isEn ? "Preparing viewfinder..." : "Vizör hazırlanıyor..."}
+            </p>
           </div>
         )}
 
@@ -1596,7 +1600,7 @@ export function CameraViewfinder({
               <CameraOff className="h-6 w-6 text-zinc-200" />
             </div>
             <h2 className="text-base font-semibold text-white">
-              Kameraya Erişilemedi
+              {isEn ? "Camera Unavailable" : "Kameraya Erişilemedi"}
             </h2>
             <p className="mt-2 max-w-xs text-sm leading-relaxed text-zinc-400">
               {cameraError}
@@ -1607,7 +1611,7 @@ export function CameraViewfinder({
               className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-950 transition active:scale-95 hover:bg-zinc-200"
             >
               <RefreshCw className="h-4 w-4" />
-              Tekrar Dene
+              {isEn ? "Try Again" : "Tekrar Dene"}
             </button>
           </div>
         )}
@@ -1741,7 +1745,8 @@ export function CameraViewfinder({
                 >
                   <Clock className="h-3 w-3 text-zinc-300" />
                   <span className="font-mono text-[11px] font-medium text-zinc-100">
-                    Yıkanmaya: {formatCountdownTurkish(remainingMs)}
+                    {isEn ? "Reveals in: " : "Yıkanmaya: "}
+                    {formatCountdownTurkish(remainingMs)}
                   </span>
                   <BellRing className="h-3 w-3 text-zinc-400" />
                 </button>
@@ -1750,7 +1755,9 @@ export function CameraViewfinder({
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/50 px-2.5 py-1 font-mono text-[10px] text-zinc-200 backdrop-blur-xl">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                     <Users className="h-2.5 w-2.5 text-zinc-400" />
-                    {Math.max(1, participantCount)} kişi · {totalPhotos} poz
+                    {Math.max(1, participantCount)}{" "}
+                    {isEn ? "guests" : "kişi"} · {totalPhotos}{" "}
+                    {isEn ? "shots" : "poz"}
                   </span>
                 )}
 
@@ -2205,7 +2212,7 @@ export function CameraViewfinder({
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-zinc-950 transition active:scale-95 hover:bg-zinc-200 disabled:opacity-60"
               >
                 <Sparkles className="h-4 w-4" />
-                Filmi Şimdi Yıka
+                {isEn ? "Develop Film Now" : "Filmi Şimdi Yıka"}
               </button>
 
               <button
@@ -2215,7 +2222,7 @@ export function CameraViewfinder({
                 className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 text-sm font-semibold text-white transition active:scale-95 hover:bg-white/[0.12] disabled:opacity-60"
               >
                 <Clock className="h-4 w-4" />
-                Süreyi +2 Saat Uzat
+                {isEn ? "Extend +2 Hours" : "Süreyi +2 Saat Uzat"}
               </button>
 
               <button
@@ -2255,12 +2262,14 @@ export function CameraViewfinder({
                   className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300 transition active:scale-95 hover:bg-rose-500/20 disabled:opacity-60"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Kapsülü Kalıcı Sil
+                  {isEn ? "Delete Capsule Permanently" : "Kapsülü Kalıcı Sil"}
                 </button>
               ) : (
                 <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 text-center">
                   <p className="text-[11px] leading-relaxed text-rose-200">
-                    Tüm fotoğraflar ve kapsül kalıcı olarak silinir. Emin misin?
+                    {isEn
+                      ? "All photos and this capsule will be permanently deleted. Are you sure?"
+                      : "Tüm fotoğraflar ve kapsül kalıcı olarak silinir. Emin misin?"}
                   </p>
                   <div className="mt-2.5 flex gap-2">
                     <button
@@ -2269,7 +2278,7 @@ export function CameraViewfinder({
                       onClick={() => setConfirmDeleteCapsule(false)}
                       className="flex-1 rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
                     >
-                      Vazgeç
+                      {isEn ? "Cancel" : "Vazgeç"}
                     </button>
                     <button
                       type="button"
@@ -2277,7 +2286,7 @@ export function CameraViewfinder({
                       onClick={handleHostDeleteCapsule}
                       className="flex-1 rounded-xl bg-rose-500 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-60"
                     >
-                      Evet, Sil
+                      {isEn ? "Yes, Delete" : "Evet, Sil"}
                     </button>
                   </div>
                 </div>
@@ -2312,14 +2321,20 @@ export function CameraViewfinder({
               {capsule.title}
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              Masadaki arkadaşların kamerayla okutup hemen katılsın
+              {isEn
+                ? "Let friends at the table scan & join instantly"
+                : "Masadaki arkadaşların kamerayla okutup hemen katılsın"}
             </p>
 
             <div className="mt-5">
               <QrCodeCard
                 url={typeof window !== "undefined" ? window.location.href : ""}
                 size={188}
-                label={`${capsule.max_shots} POZ · UYGULAMASIZ KATILIM`}
+                label={
+                  isEn
+                    ? `${capsule.max_shots} SHOTS · NO APP NEEDED`
+                    : `${capsule.max_shots} POZ · UYGULAMASIZ KATILIM`
+                }
               />
               <button
                 type="button"
@@ -2333,16 +2348,28 @@ export function CameraViewfinder({
                       revealAt: capsule.reveal_at,
                     });
                     if (result === "downloaded") {
-                      showToast("Masa kartı (A5 QR poster) indirildi!", "success");
+                      showToast(
+                        isEn
+                          ? "Table Card (A5 QR Poster) downloaded!"
+                          : "Masa kartı (A5 QR poster) indirildi!",
+                        "success"
+                      );
                     }
                   } catch {
-                    showToast("Masa kartı oluşturulamadı.", "error");
+                    showToast(
+                      isEn
+                        ? "Could not create table card."
+                        : "Masa kartı oluşturulamadı.",
+                      "error"
+                    );
                   }
                 }}
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-xs font-semibold text-white transition active:scale-95 hover:bg-white/[0.14]"
               >
                 <Download className="h-3.5 w-3.5" />
-                Masa Kartı İndir (QR Poster)
+                {isEn
+                  ? "Download Table Card (QR Poster)"
+                  : "Masa Kartı İndir (QR Poster)"}
               </button>
 
               <Link

@@ -121,7 +121,7 @@ export function GuestOnboardingModal({
                 setName(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="Örn: Zeynep, Mert..."
+              placeholder={isEn ? "e.g. Alex, Maya..." : "Örn: Zeynep, Mert..."}
               className="w-full rounded-2xl border border-white/[0.12] bg-black/50 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
             />
           </div>
@@ -133,7 +133,7 @@ export function GuestOnboardingModal({
                 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-300"
               >
                 <Lock className="h-3.5 w-3.5 text-zinc-400" />
-                4 Haneli Kapsül Şifresi
+                {isEn ? "4-Digit Capsule PIN" : "4 Haneli Kapsül Şifresi"}
               </label>
               <input
                 id="capsule-pin-input"
@@ -158,13 +158,21 @@ export function GuestOnboardingModal({
             disabled={isVerifying}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition active:scale-[0.98] hover:bg-zinc-200 disabled:opacity-60"
           >
-            {isVerifying ? "Doğrulanıyor..." : "Kamerayı Aç"}
+            {isVerifying
+              ? isEn
+                ? "Verifying..."
+                : "Doğrulanıyor..."
+              : isEn
+                ? "Open Camera"
+                : "Kamerayı Aç"}
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
 
         <p className="mt-4 text-center text-[11px] text-zinc-500">
-          Hesap gerekmez · Çektiğin anılar yıkanana kadar zarfta bekler
+          {isEn
+            ? "No sign-up · Your shots stay sealed until reveal time"
+            : "Hesap gerekmez · Çektiğin anılar yıkanana kadar zarfta bekler"}
         </p>
       </div>
     </div>
