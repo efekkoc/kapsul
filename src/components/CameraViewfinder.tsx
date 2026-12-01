@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Download,
+  FlipHorizontal2,
   Grid3x3,
   Layers,
   Lock,
@@ -139,6 +140,7 @@ export function CameraViewfinder({
   const [facingMode, setFacingMode] = useState<"environment" | "user">(
     "environment"
   );
+  const [isMirrored, setIsMirrored] = useState<boolean>(false);
   const [hasMultipleCameras, setHasMultipleCameras] = useState<boolean>(false);
   const [captureMode, setCaptureMode] = useState<"photo" | "video">("photo");
   const [zoom, setZoom] = useState<number>(1);
@@ -290,11 +292,17 @@ export function CameraViewfinder({
           setCameraReady(true);
         }
 
+        const isMobileOrTablet =
+          typeof window !== "undefined" &&
+          (window.matchMedia("(pointer: coarse)").matches ||
+            /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+        const videoTrack = stream.getVideoTracks()[0];
+        const trackFacing = videoTrack?.getSettings?.()?.facingMode;
+        setIsMirrored(
+          mode === "user" || (!isMobileOrTablet && trackFacing !== "environment")
+        );
+
         if (navigator.mediaDevices.enumerateDevices) {
-          const isMobileOrTablet =
-            typeof window !== "undefined" &&
-            (window.matchMedia("(pointer: coarse)").matches ||
-              /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
           navigator.mediaDevices
             .enumerateDevices()
             .then((devices) => {
@@ -768,7 +776,7 @@ export function CameraViewfinder({
       // Double Exposure Step 1: capture translucent base shot instead of committing yet
       if (doubleExposureMode && !doubleExposureFirstShot) {
         const firstFrame = await captureRawExposureFrame(videoRef.current, {
-          mirror: facingMode === "user",
+          mirror: isMirrored,
           zoom: hwZoomSupportedRef.current ? 1 : zoom,
           exposureEv,
           aspectRatio,
@@ -779,7 +787,7 @@ export function CameraViewfinder({
       }
 
       const processed = await processVideoFrameToFilm(videoRef.current, {
-        mirror: facingMode === "user",
+        mirror: isMirrored,
         filmStock,
         // If native hardware zoom is active on the camera track, don't double-crop digitally
         zoom: hwZoomSupportedRef.current ? 1 : zoom,
@@ -1168,7 +1176,7 @@ export function CameraViewfinder({
                   ? ` brightness(${Math.pow(2, exposureEv * 0.45).toFixed(2)})`
                   : ""
               }`,
-              transform: `translate3d(0, 0, 0) ${facingMode === "user" ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
+              transform: `translate3d(0, 0, 0) ${isMirrored ? "scaleX(-1) " : ""}scale(${hwZoomActive ? 1 : zoom})`,
               willChange: "transform, filter",
             }}
             className={`h-full w-full object-contain ${
@@ -1843,6 +1851,37 @@ export function CameraViewfinder({
                 >
                   <Timer className="h-3.5 w-3.5" />
                   {timerSeconds > 0 && <span>{timerSeconds}s</span>}
+                </button>
+              )}
+              {!isOutOfShots && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMirrored((m) => {
+                      const next = !m;
+                      showToast(
+                        next
+                          ? isEn
+                            ? "Mirror mode on"
+                            : "Ayna modu açık"
+                          : isEn
+                          ? "Mirror mode off"
+                          : "Ayna modu kapalı",
+                        "info",
+                        1400
+                      );
+                      return next;
+                    });
+                  }}
+                  aria-label={isEn ? "Flip camera horizontally" : "Kamerayı yatay çevir (ayna)"}
+                  title={isEn ? "Mirror" : "Ayna"}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
+                    isMirrored
+                      ? "border-white bg-white text-zinc-950"
+                      : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
+                  }`}
+                >
+                  <FlipHorizontal2 className="h-3.5 w-3.5" />
                 </button>
               )}
               {!isOutOfShots && (
