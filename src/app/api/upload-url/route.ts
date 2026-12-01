@@ -23,6 +23,7 @@ const ALLOWED_TYPES = new Set([
 ]);
 const ALLOWED_AUDIO_TYPES = new Set(["audio/mp4", "audio/webm", "audio/ogg"]);
 const ALLOWED_FILMS = new Set([
+  "natural",
   "kodak_gold",
   "portra_400",
   "ilford_bw",

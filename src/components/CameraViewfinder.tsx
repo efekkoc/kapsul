@@ -2012,24 +2012,30 @@ export function CameraViewfinder({
                         showToast(
                           next
                             ? isEn
-                              ? "Date stamp ON"
-                              : "Tarih damgası açık"
+                              ? "Date watermark ON"
+                              : "Tarih filigranı açık"
                             : isEn
-                              ? "Date stamp OFF"
-                              : "Tarih damgası kapalı",
+                              ? "Watermark-free mode ON"
+                              : "Filigransız mod aktif",
                           "info",
-                          1200
+                          1300
                         );
                         return next;
                       });
                     }}
                     className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
-                      showDateStamp
-                        ? "border-[#FF8B2E]/50 bg-[#FF8B2E]/15 text-[#FF8B2E]"
-                        : "border-white/12 bg-white/[0.04] text-zinc-500"
+                      !showDateStamp
+                        ? "border-white bg-white text-zinc-950"
+                        : "border-[#FF8B2E]/50 bg-[#FF8B2E]/15 text-[#FF8B2E]"
                     }`}
                   >
-                    {isEn ? "DATE" : "TARİH"}
+                    {showDateStamp
+                      ? isEn
+                        ? "DATE"
+                        : "FİLİGRAN"
+                      : isEn
+                        ? "NO MARK"
+                        : "FİLİGRANSIZ"}
                   </button>
                 </>
               )}
@@ -2044,7 +2050,7 @@ export function CameraViewfinder({
                       key={stock.id}
                       type="button"
                       onClick={() => handleSelectFilmStock(stock.id)}
-                      className={`flex-1 rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold tracking-wider transition ${
+                      className={`flex-1 rounded-full px-1 py-1 font-mono text-[9.5px] font-semibold tracking-wide transition sm:text-[10px] ${
                         selected
                           ? "bg-white text-zinc-950 shadow-sm"
                           : "text-zinc-400 hover:text-zinc-200"

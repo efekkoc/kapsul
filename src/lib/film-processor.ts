@@ -1,4 +1,5 @@
 export type FilmStockId =
+  | "natural"
   | "kodak_gold"
   | "portra_400"
   | "ilford_bw"
@@ -20,6 +21,18 @@ export interface FilmStockOption {
 }
 
 export const FILM_STOCKS: FilmStockOption[] = [
+  {
+    id: "natural",
+    shortLabel: "DOĞAL",
+    label: "Doğal (Efektsiz)",
+    iso: "RAW",
+    tagline: "Filtresiz, doğal & net kamera görüntüsü",
+    previewCssFilter: "none",
+    previewOverlayBg: "transparent",
+    previewOverlayBlend: "screen",
+    previewVignette: "none",
+    previewGrainOpacity: 0,
+  },
   {
     id: "kodak_gold",
     shortLabel: "GOLD",
@@ -294,17 +307,18 @@ export async function processVideoFrameToFilm(
     ctx.drawImage(frameCanvas, 0, 0, width, height);
   }
 
-  // 2. Apply selected 35mm film stock color grade + organic grain
-  const imageData = ctx.getImageData(0, 0, width, height);
-  const data = imageData.data;
+  // 2. Apply selected 35mm film stock color grade + organic grain (skip for "natural" raw mode)
+  if (filmStock !== "natural") {
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const data = imageData.data;
 
-  let seed = (Date.now() & 0xffffffff) >>> 0;
-  const nextNoise = () => {
-    seed = (1664525 * seed + 1013904223) >>> 0;
-    return (seed / 0xffffffff) * 2 - 1;
-  };
+    let seed = (Date.now() & 0xffffffff) >>> 0;
+    const nextNoise = () => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return (seed / 0xffffffff) * 2 - 1;
+    };
 
-  for (let i = 0; i < data.length; i += 4) {
+    for (let i = 0; i < data.length; i += 4) {
     let r = data[i];
     let g = data[i + 1];
     let b = data[i + 2];
@@ -413,13 +427,14 @@ export async function processVideoFrameToFilm(
     g = (g - 128) * contrast + 128;
     b = (b - 128) * contrast + 128;
 
-    const grain = nextNoise() * 10.5;
-    data[i] = clampByte(r + grain);
-    data[i + 1] = clampByte(g + grain * 0.92);
-    data[i + 2] = clampByte(b + grain * 0.85);
-  }
+      const grain = nextNoise() * 10.5;
+      data[i] = clampByte(r + grain);
+      data[i + 1] = clampByte(g + grain * 0.92);
+      data[i + 2] = clampByte(b + grain * 0.85);
+    }
 
-  ctx.putImageData(imageData, 0, 0);
+    ctx.putImageData(imageData, 0, 0);
+  }
 
   // 3. Warm analog light leak overlay for `warm_leak`
   if (filmStock === "warm_leak") {
@@ -447,34 +462,36 @@ export async function processVideoFrameToFilm(
     ctx.restore();
   }
 
-  // 4. Subtle radial vignette
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const innerRadius = Math.min(width, height) * 0.4;
-  const outerRadius = Math.hypot(centerX, centerY) * 1.06;
+  // 4. Subtle radial vignette (skip for "natural" raw mode)
+  if (filmStock !== "natural") {
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const innerRadius = Math.min(width, height) * 0.4;
+    const outerRadius = Math.hypot(centerX, centerY) * 1.06;
 
-  const vignette = ctx.createRadialGradient(
-    centerX,
-    centerY,
-    innerRadius,
-    centerX,
-    centerY,
-    outerRadius
-  );
-  vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vignette.addColorStop(
-    0.68,
-    filmStock === "cinestill_800t"
-      ? "rgba(4, 12, 22, 0.16)"
-      : "rgba(18, 10, 4, 0.12)"
-  );
-  vignette.addColorStop(
-    1,
-    filmStock === "portra_400" ? "rgba(10, 8, 6, 0.36)" : "rgba(6, 6, 8, 0.54)"
-  );
+    const vignette = ctx.createRadialGradient(
+      centerX,
+      centerY,
+      innerRadius,
+      centerX,
+      centerY,
+      outerRadius
+    );
+    vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vignette.addColorStop(
+      0.68,
+      filmStock === "cinestill_800t"
+        ? "rgba(4, 12, 22, 0.16)"
+        : "rgba(18, 10, 4, 0.12)"
+    );
+    vignette.addColorStop(
+      1,
+      filmStock === "portra_400" ? "rgba(10, 8, 6, 0.36)" : "rgba(6, 6, 8, 0.54)"
+    );
 
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   // 5. Retro glowing orange monospace date stamp (DD.MM.YYYY)
   if (options?.showDateStamp !== false) {
