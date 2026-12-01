@@ -109,6 +109,19 @@ export function CreateCapsuleFlow() {
     ) {
       setMaxShots(qShots);
     }
+    const qCreated = params.get("created")?.trim().toLowerCase();
+    if (qCreated) {
+      fetch(`/api/capsules/${encodeURIComponent(qCreated)}`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.capsule) {
+            setCreatedCapsule(data.capsule as CapsuleRecord);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const shareUrl = useMemo(() => {
@@ -237,6 +250,9 @@ export function CreateCapsuleFlow() {
       });
       setCreatedPin(enablePin ? cleanPin : null);
       setCreatedCapsule(capsule);
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", `/?created=${capsule.slug}`);
+      }
       showToast("Kapsül hazır! Arkadaşlarını davet et.", "success");
     } catch {
       showToast("Bağlantı hatası. Lütfen tekrar dene.", "error");
@@ -295,6 +311,9 @@ export function CreateCapsuleFlow() {
               onClick={() => {
                 setCreatedCapsule(null);
                 setTitle("");
+                if (typeof window !== "undefined") {
+                  window.history.replaceState({}, "", "/");
+                }
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.1] hover:text-white"
             >

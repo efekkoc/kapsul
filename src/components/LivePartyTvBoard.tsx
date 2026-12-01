@@ -152,7 +152,7 @@ export function LivePartyTvBoard({
           </button>
           <Link
             href={`/c/${capsule.slug}`}
-            className="hidden items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-zinc-300 backdrop-blur-xl transition hover:border-white/30 hover:text-white sm:inline-flex"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-zinc-300 backdrop-blur-xl transition hover:border-white/30 hover:text-white sm:gap-2 sm:px-3.5"
           >
             <Aperture className="h-3.5 w-3.5" />
             {isEn ? "Open Capsule" : "Kapsüle Git"}
