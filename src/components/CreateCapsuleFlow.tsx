@@ -1222,8 +1222,8 @@ export function CreateCapsuleFlow() {
 
         <footer className="text-center text-[11px] text-zinc-500">
           {isEn
-            ? "Live camera only · No gallery uploads · 35mm analog effects"
-            : "Sadece canlı çekim · Galeri yüklemesi kapalı · 35mm analog efekt"}
+            ? "Kapsül Cam (kapsulcam.com.tr) · Live camera only · 35mm analog effects"
+            : "Kapsül Cam (kapsulcam.com.tr) · Sadece canlı çekim · 35mm analog efekt"}
         </footer>
       </div>
 

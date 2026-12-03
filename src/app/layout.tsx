@@ -10,13 +10,15 @@ const SITE_URL =
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Kapsül — Etkinlikler İçin Tek Kullanımlık Dijital Film Kamerası",
-    template: "%s | Kapsül",
+    default: "Kapsül Cam (Kapsül) — Tek Kullanımlık Dijital 35mm Film Kamerası",
+    template: "%s | Kapsül Cam",
   },
   description:
-    "Uygulama indirmeden, hesap açmadan tek linkle arkadaşlarınla 35mm analog fotoğraflar ve videolar çek, filmi kilitle, zamanı gelince hep birlikte yıka.",
+    "Kapsül Cam (kapsulcam.com.tr): Uygulama indirmeden, hesap açmadan tek linkle arkadaşlarınla 35mm analog fotoğraflar çek, filmi kilitle, zamanı gelince hep birlikte yıka.",
   keywords: [
     "Kapsül",
+    "Kapsül Cam",
+    "kapsül cam",
     "Kapsül kamera",
     "tek kullanımlık dijital kamera",
     "35mm analog kamera",
@@ -25,6 +27,7 @@ export const metadata: Metadata = {
     "düğün fotoğraf kapsülü",
     "disposable camera web app",
     "kapsulcam",
+    "kapsulcam.com.tr",
   ],
   authors: [{ name: "Efe Koç" }],
   creator: "Kapsül",
