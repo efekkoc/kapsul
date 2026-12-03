@@ -78,6 +78,9 @@ export async function localCreateCapsule(input: {
   revealAtIso: string;
   pinCode?: string | null;
   hostToken: string;
+  blindMode?: boolean;
+  frameTheme?: "cream" | "dark";
+  prompts?: string[];
 }): Promise<CapsuleRecord> {
   const db = await readDb();
   let slug = generateSlug(7);
@@ -96,6 +99,9 @@ export async function localCreateCapsule(input: {
     pin_code: input.pinCode ?? null,
     host_token: input.hostToken,
     has_pin: Boolean(input.pinCode),
+    blind_mode: Boolean(input.blindMode),
+    frame_theme: input.frameTheme === "dark" ? "dark" : "cream",
+    prompts: Array.isArray(input.prompts) ? input.prompts : [],
   };
 
   db.capsules.push(record);
@@ -109,6 +115,9 @@ export async function localCreateCapsule(input: {
     created_by: record.created_by,
     created_at: record.created_at,
     has_pin: Boolean(record.pin_code),
+    blind_mode: record.blind_mode,
+    frame_theme: record.frame_theme,
+    prompts: record.prompts,
   };
 }
 
@@ -163,6 +172,7 @@ export async function localGetPhotoStats(
   totalPhotos: number;
   participantCount: number;
   guestShotsUsed: number;
+  recentActivity: { guestName: string; createdAt: string }[];
 }> {
   const db = await readDb();
   const rows = db.photos.filter((p) => p.capsule_id === capsuleId);
@@ -170,10 +180,15 @@ export async function localGetPhotoStats(
   const guestShotsUsed = guestId
     ? rows.filter((r) => r.guest_id === guestId).length
     : 0;
+  const recentActivity = [...rows]
+    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))
+    .slice(0, 6)
+    .map((r) => ({ guestName: r.guest_name, createdAt: r.created_at }));
   return {
     totalPhotos: rows.length,
     participantCount: uniqueGuests.size,
     guestShotsUsed,
+    recentActivity,
   };
 }
 
@@ -182,6 +197,7 @@ export async function localInsertPhoto(input: {
   guestId: string;
   guestName: string;
   r2Key: string;
+  caption?: string | null;
 }): Promise<{ photo: PhotoRecord; shotsUsed: number; maxShots: number }> {
   const db = await readDb();
   const capsule = db.capsules.find((c) => c.id === input.capsuleId);
@@ -204,6 +220,7 @@ export async function localInsertPhoto(input: {
     guest_id: input.guestId,
     guest_name: input.guestName,
     r2_key: input.r2Key,
+    caption: input.caption ?? null,
     created_at: new Date().toISOString(),
   };
 

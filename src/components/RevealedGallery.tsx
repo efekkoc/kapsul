@@ -50,6 +50,7 @@ import {
 } from "@/lib/story-export";
 import { generateRecapReelsVideo } from "@/lib/reels-export";
 import { exportContactSheetPoster } from "@/lib/contact-sheet-export";
+import { exportPhotoBoothStrip } from "@/lib/photo-booth-export";
 import { getHostToken, getOrCreateGuestId, saveHostToken } from "@/lib/guest";
 import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
@@ -237,7 +238,9 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   const [selectedGuestFilter, setSelectedGuestFilter] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"decks" | "grid">("decks");
   const [openedDeckGuestId, setOpenedDeckGuestId] = useState<string | null>(null);
-  const [paperTheme, setPaperTheme] = useState<"cream" | "noir">("cream");
+  const [paperTheme, setPaperTheme] = useState<"cream" | "noir">(
+    capsule.frame_theme === "dark" ? "noir" : "cream"
+  );
   const [myGuestId, setMyGuestId] = useState<string>("");
   const [hostToken, setHostToken] = useState<string | null>(null);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
@@ -245,6 +248,7 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
     null
   );
   const [isExportingContactSheet, setIsExportingContactSheet] = useState(false);
+  const [isExportingBooth, setIsExportingBooth] = useState(false);
   const [isSharingSingleStory, setIsSharingSingleStory] = useState(false);
   const [recordingVoicePhotoId, setRecordingVoicePhotoId] = useState<string | null>(
     null
@@ -986,6 +990,43 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
       showToast(msg, "error");
     } finally {
       setIsExportingContactSheet(false);
+    }
+  }
+
+  async function handleExportPhotoBooth() {
+    if (isExportingBooth) return;
+    setIsExportingBooth(true);
+    showToast(
+      isEn
+        ? "Creating 4-strip Photo Booth card..."
+        : "4'lü Photo Booth şeridi hazırlanıyor...",
+      "info",
+      2200
+    );
+    try {
+      const res = await exportPhotoBoothStrip({
+        capsule,
+        photos,
+        fileName: `${sanitizeFilename(capsule.title)}-photobooth.png`,
+      });
+      if (res === "downloaded") {
+        showToast(
+          isEn
+            ? "Photo Booth Strip downloaded!"
+            : "Photo Booth Şeridi indirildi!",
+          "success"
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Could not create Photo Booth strip."
+            : "Photo Booth şeridi oluşturulamadı.";
+      showToast(msg, "error");
+    } finally {
+      setIsExportingBooth(false);
     }
   }
 
@@ -2348,6 +2389,24 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                       <>
                         <LayoutGrid className="h-4 w-4 text-zinc-200" />
                         {isEn ? "35mm Contact Sheet" : "Kontak Baskı (35mm)"}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportPhotoBooth}
+                    disabled={isExportingBooth}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-semibold text-white transition active:scale-95 hover:border-white/35 disabled:opacity-60"
+                  >
+                    {isExportingBooth ? (
+                      <>
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                        {isEn ? "Preparing..." : "Hazırlanıyor..."}
+                      </>
+                    ) : (
+                      <>
+                        <Film className="h-4 w-4 text-zinc-200" />
+                        {isEn ? "Photo Booth Strip (4x)" : "Photo Booth (4'lü Şerit)"}
                       </>
                     )}
                   </button>

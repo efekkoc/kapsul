@@ -80,6 +80,11 @@ export function CreateCapsuleFlow() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [enablePin, setEnablePin] = useState(false);
   const [pinCode, setPinCode] = useState("");
+  const [blindMode, setBlindMode] = useState(false);
+  const [frameTheme, setFrameTheme] = useState<"cream" | "dark">("cream");
+  const [prompts, setPrompts] = useState<string[]>([]);
+  const [customPromptInput, setCustomPromptInput] = useState("");
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [createdPin, setCreatedPin] = useState<string | null>(null);
   const [createdCapsule, setCreatedCapsule] = useState<CapsuleRecord | null>(
     null
@@ -228,6 +233,9 @@ export function CreateCapsuleFlow() {
           maxShots,
           revealAt: revealDate.toISOString(),
           pinCode: enablePin ? cleanPin : null,
+          blindMode,
+          frameTheme,
+          prompts,
         }),
       });
 
@@ -886,6 +894,207 @@ export function CreateCapsuleFlow() {
                     placeholder="Örn: 2026"
                     className="w-full rounded-xl border border-white/15 bg-black/55 px-4 py-2.5 text-center font-mono text-base font-semibold tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
                   />
+                </div>
+              )}
+            </div>
+
+            {/* 6. Extra Capsule Modes (Blind Mode, Frame Theme, Party Prompts) */}
+            <div className="rounded-2xl border border-white/[0.08] bg-black/30 p-3.5">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedOptions((s) => !s)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
+                  <div>
+                    <div className="text-xs font-medium text-zinc-200">
+                      {isEn
+                        ? "Capsule Style & Party Mode"
+                        : "Kapsül Modu & Parti Ayarları"}
+                    </div>
+                    <div className="text-[10px] text-zinc-500">
+                      {isEn
+                        ? "Blind shooting, dark 35mm frame, photo challenges"
+                        : "Kör çekim, siyah 35mm çerçeve, gece görevleri"}
+                    </div>
+                  </div>
+                </div>
+                <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  {showAdvancedOptions
+                    ? isEn
+                      ? "Hide"
+                      : "Gizle"
+                    : blindMode || frameTheme === "dark" || prompts.length > 0
+                      ? isEn
+                        ? "Active"
+                        : "Aktif"
+                      : isEn
+                        ? "Optional"
+                        : "Opsiyonel"}
+                </span>
+              </button>
+
+              {showAdvancedOptions && (
+                <div className="mt-3.5 space-y-3.5 border-t border-white/10 pt-3.5">
+                  {/* Blind Mode */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-medium text-zinc-200">
+                        {isEn
+                          ? "Blind Disposable Mode"
+                          : "Kör Çekim Modu (Gerçek Film)"}
+                      </div>
+                      <div className="text-[10px] text-zinc-500">
+                        {isEn
+                          ? "No preview after shutter — shots go straight into the envelope"
+                          : "Çekim sonrası önizleme yok; kare doğrudan zarfa gider"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={blindMode}
+                      onClick={() => setBlindMode((prev) => !prev)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-1 transition ${
+                        blindMode ? "bg-white" : "bg-white/15"
+                      }`}
+                    >
+                      <span
+                        className={`h-4 w-4 rounded-full transition-transform ${
+                          blindMode
+                            ? "translate-x-5 bg-zinc-950"
+                            : "translate-x-0 bg-zinc-300"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Frame Theme */}
+                  <div>
+                    <div className="mb-1.5 text-xs font-medium text-zinc-200">
+                      {isEn ? "Print Frame Theme" : "Baskı Çerçeve Teması"}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFrameTheme("cream")}
+                        className={`flex items-center justify-center gap-2 rounded-xl border py-2 text-xs font-medium transition ${
+                          frameTheme === "cream"
+                            ? "border-white bg-[#F7F5F0] text-zinc-950"
+                            : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/25"
+                        }`}
+                      >
+                        <span className="h-3 w-3 rounded-sm border border-zinc-400 bg-[#F7F5F0]" />
+                        {isEn ? "Classic Cream" : "Klasik Krem"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFrameTheme("dark")}
+                        className={`flex items-center justify-center gap-2 rounded-xl border py-2 text-xs font-medium transition ${
+                          frameTheme === "dark"
+                            ? "border-white bg-zinc-900 text-white ring-1 ring-white/40"
+                            : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/25"
+                        }`}
+                      >
+                        <span className="h-3 w-3 rounded-sm border border-zinc-500 bg-zinc-950" />
+                        {isEn ? "Dark 35mm" : "Siyah 35mm"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Party Prompts */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-xs font-medium text-zinc-200">
+                        {isEn ? "Party Photo Challenges" : "Parti Görevleri"}
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-500">
+                        {prompts.length}/6
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(isEn
+                        ? [
+                            "Funniest table moment",
+                            "Group selfie",
+                            "First toast",
+                            "Outfit of the night",
+                          ]
+                        : [
+                            "Masadaki en komik an",
+                            "Grup selfisi",
+                            "İlk kadeh",
+                            "Gecenin kombini",
+                          ]
+                      ).map((preset) => {
+                        const active = prompts.includes(preset);
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              setPrompts((prev) =>
+                                active
+                                  ? prev.filter((p) => p !== preset)
+                                  : prev.length < 6
+                                    ? [...prev, preset]
+                                    : prev
+                              )
+                            }
+                            className={`rounded-full border px-2.5 py-1 text-[11px] transition ${
+                              active
+                                ? "border-white bg-white text-zinc-950 font-semibold"
+                                : "border-white/12 bg-black/40 text-zinc-300 hover:border-white/30"
+                            }`}
+                          >
+                            {active ? "✓ " : "+ "}
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {prompts.length < 6 && (
+                      <div className="mt-2 flex gap-1.5">
+                        <input
+                          type="text"
+                          value={customPromptInput}
+                          onChange={(e) =>
+                            setCustomPromptInput(e.target.value.slice(0, 60))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const clean = customPromptInput.trim();
+                              if (clean && !prompts.includes(clean)) {
+                                setPrompts((prev) => [...prev, clean].slice(0, 6));
+                                setCustomPromptInput("");
+                              }
+                            }
+                          }}
+                          placeholder={
+                            isEn
+                              ? "Add custom challenge..."
+                              : "Özel görev ekle (Enter)..."
+                          }
+                          className="flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const clean = customPromptInput.trim();
+                            if (clean && !prompts.includes(clean)) {
+                              setPrompts((prev) => [...prev, clean].slice(0, 6));
+                              setCustomPromptInput("");
+                            }
+                          }}
+                          className="rounded-xl border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/[0.15]"
+                        >
+                          {isEn ? "Add" : "Ekle"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

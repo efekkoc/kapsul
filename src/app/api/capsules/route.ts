@@ -27,6 +27,15 @@ export async function POST(request: Request) {
       typeof body.revealAt === "string" ? body.revealAt : "";
     const rawPin = typeof body.pinCode === "string" ? body.pinCode.trim() : "";
     const pinCode = rawPin.length > 0 ? rawPin : null;
+    const blindMode = Boolean(body.blindMode);
+    const frameTheme = body.frameTheme === "dark" ? "dark" : "cream";
+    const prompts = Array.isArray(body.prompts)
+      ? body.prompts
+          .filter((p: unknown): p is string => typeof p === "string")
+          .map((p: string) => p.trim().slice(0, 60))
+          .filter((p: string) => p.length > 0)
+          .slice(0, 6)
+      : [];
 
     if (pinCode !== null && !/^[0-9]{4}$/.test(pinCode)) {
       return NextResponse.json(
@@ -93,6 +102,9 @@ export async function POST(request: Request) {
         revealAtIso: revealAtDate.toISOString(),
         pinCode,
         hostToken,
+        blindMode,
+        frameTheme,
+        prompts,
       });
       return NextResponse.json({ capsule, hostToken }, { status: 201 });
     }
@@ -111,8 +123,13 @@ export async function POST(request: Request) {
           created_by: createdBy,
           pin_code: pinCode,
           host_token: hostToken,
+          blind_mode: blindMode,
+          frame_theme: frameTheme,
+          prompts,
         })
-        .select("id, slug, title, max_shots, reveal_at, created_by, created_at")
+        .select(
+          "id, slug, title, max_shots, reveal_at, created_by, created_at, blind_mode, frame_theme, prompts"
+        )
         .single();
 
       if (!error && data) {

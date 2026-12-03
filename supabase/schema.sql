@@ -15,6 +15,9 @@ create table if not exists public.capsules (
   max_shots integer not null default 10 check (max_shots between 1 and 50),
   reveal_at timestamptz not null,
   created_by text not null check (char_length(trim(created_by)) between 1 and 50),
+  blind_mode boolean not null default false,
+  frame_theme text not null default 'cream',
+  prompts jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 

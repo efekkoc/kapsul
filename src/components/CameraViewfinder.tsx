@@ -159,7 +159,7 @@ export function CameraViewfinder({
   const [pendingUploads, setPendingUploads] = useState(0);
   const [offlineQueuedCount, setOfflineQueuedCount] = useState(0);
   const flushingQueueRef = useRef(false);
-  const [pendingShot, setPendingShot] = useState<PendingShotPreview | null>(
+  const [pendingShot, setPendingShotPreview] = useState<PendingShotPreview | null>(
     null
   );
   const [flashKey, setFlashKey] = useState<number>(0);
@@ -193,6 +193,14 @@ export function CameraViewfinder({
   const [showFilmBanner, setShowFilmBanner] = useState<boolean>(false);
   const filmBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [filmStock, setFilmStock] = useState<FilmStockId>("kodak_gold");
+  const [pendingCaption, setPendingCaption] = useState<string>("");
+  const [activePromptIndex, setActivePromptIndex] = useState<number>(0);
+  const capsulePrompts = capsule.prompts ?? [];
+  const activePrompt =
+    capsulePrompts.length > 0 && activePromptIndex >= 0
+      ? capsulePrompts[activePromptIndex % capsulePrompts.length]
+      : null;
+  const isDarkFrame = capsule.frame_theme === "dark";
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [dockedShot, setDockedShot] = useState<{
@@ -713,14 +721,20 @@ export function CameraViewfinder({
           return;
         }
         const previewUrl = URL.createObjectURL(blob);
-        setPendingShot({
+        const capturedShot: PendingShotPreview = {
           blob,
           contentType: finalMime,
           mediaType: "video",
           previewUrl,
           filmStock: "super8_video",
           filmLabel: "SUPER 8 · VİDEO",
-        });
+        };
+        if (capsule.blind_mode) {
+          commitShotRef.current(capturedShot, activePrompt ?? undefined);
+        } else {
+          setPendingCaption(activePrompt ?? "");
+          setPendingShotPreview(capturedShot);
+        }
       };
 
       recorderRef.current = recorder;
@@ -801,7 +815,7 @@ export function CameraViewfinder({
       clearDoubleExposureBase();
 
       const previewUrl = URL.createObjectURL(processed.blob);
-      setPendingShot({
+      const capturedShot: PendingShotPreview = {
         blob: processed.blob,
         contentType: processed.contentType,
         mediaType: "image",
@@ -810,7 +824,13 @@ export function CameraViewfinder({
         filmLabel: wasDouble
           ? `${activeFilmOption.label} · 2X`
           : activeFilmOption.label,
-      });
+      };
+      if (capsule.blind_mode) {
+        commitShot(capturedShot, activePrompt ?? undefined);
+      } else {
+        setPendingCaption(activePrompt ?? "");
+        setPendingShotPreview(capturedShot);
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Fotoğraf işlenemedi.";
@@ -903,7 +923,7 @@ export function CameraViewfinder({
   function handleDiscardShot() {
     if (!pendingShot) return;
     URL.revokeObjectURL(pendingShot.previewUrl);
-    setPendingShot(null);
+    setPendingShotPreview(null);
   }
 
   const uploadShotPayload = useCallback(
@@ -913,6 +933,7 @@ export function CameraViewfinder({
       filmStock: string;
       guestId: string;
       guestName: string;
+      caption?: string;
     }) => {
       const urlRes = await fetch("/api/upload-url", {
         method: "POST",
@@ -953,6 +974,9 @@ export function CameraViewfinder({
           guestId: payload.guestId,
           guestName: payload.guestName,
           r2Key: urlPayload.r2Key,
+          ...(payload.caption?.trim()
+            ? { caption: payload.caption.trim().slice(0, 80) }
+            : {}),
         }),
       });
 
@@ -1041,11 +1065,12 @@ export function CameraViewfinder({
     };
   }, [flushOfflineQueue]);
 
-  function handleApproveShot() {
-    if (!pendingShot) return;
+  const commitShotRef = useRef<
+    (shotToUpload: PendingShotPreview, captionText?: string) => void
+  >(() => {});
 
-    const shotToUpload = pendingShot;
-    setPendingShot(null);
+  function commitShot(shotToUpload: PendingShotPreview, captionText?: string) {
+    const cleanCaption = captionText?.trim().slice(0, 80) || undefined;
 
     const nextOptimisticUsed = Math.min(
       capsule.max_shots,
@@ -1056,25 +1081,29 @@ export function CameraViewfinder({
 
     onShotRecorded(nextOptimisticUsed);
 
-    if (dockTimerRef.current) {
-      clearTimeout(dockTimerRef.current);
-    }
-    const dockId = Date.now();
-    setDockedShot({
-      id: dockId,
-      shotNumber: nextOptimisticUsed,
-      thumbUrl: shotToUpload.previewUrl,
-      mediaType: shotToUpload.mediaType,
-    });
-    dockTimerRef.current = setTimeout(() => {
-      setDockedShot((current) => {
-        if (current?.id === dockId) {
-          URL.revokeObjectURL(current.thumbUrl);
-          return null;
-        }
-        return current;
+    if (!capsule.blind_mode) {
+      if (dockTimerRef.current) {
+        clearTimeout(dockTimerRef.current);
+      }
+      const dockId = Date.now();
+      setDockedShot({
+        id: dockId,
+        shotNumber: nextOptimisticUsed,
+        thumbUrl: shotToUpload.previewUrl,
+        mediaType: shotToUpload.mediaType,
       });
-    }, 2400);
+      dockTimerRef.current = setTimeout(() => {
+        setDockedShot((current) => {
+          if (current?.id === dockId) {
+            URL.revokeObjectURL(current.thumbUrl);
+            return null;
+          }
+          return current;
+        });
+      }, 2400);
+    } else {
+      URL.revokeObjectURL(shotToUpload.previewUrl);
+    }
 
     if (nextRemaining === 0) {
       showToast(
@@ -1086,9 +1115,13 @@ export function CameraViewfinder({
       );
     } else {
       showToast(
-        isEn
-          ? `Added to roll! Left: ${nextRemaining}/${capsule.max_shots}`
-          : `Zarfa eklendi! Kalan hak: ${nextRemaining}/${capsule.max_shots}`,
+        capsule.blind_mode
+          ? isEn
+            ? `Shot locked in envelope! (${nextRemaining}/${capsule.max_shots} left)`
+            : `Kare zarfa kilitlendi! (${nextRemaining}/${capsule.max_shots} hak kaldı)`
+          : isEn
+            ? `Added to roll! Left: ${nextRemaining}/${capsule.max_shots}`
+            : `Zarfa eklendi! Kalan hak: ${nextRemaining}/${capsule.max_shots}`,
         "success",
         2200
       );
@@ -1106,6 +1139,7 @@ export function CameraViewfinder({
           filmStock: shotToUpload.filmStock,
           guestId: guest.guestId,
           guestName: guest.guestName,
+          caption: cleanCaption,
         });
       } catch (err) {
         const isNetworkError =
@@ -1147,6 +1181,17 @@ export function CameraViewfinder({
         setPendingUploads((n) => Math.max(0, n - 1));
       }
     })();
+  }
+
+  commitShotRef.current = commitShot;
+
+  function handleApproveShot() {
+    if (!pendingShot) return;
+    const shotToUpload = pendingShot;
+    const captionToSave = pendingCaption;
+    setPendingShotPreview(null);
+    setPendingCaption("");
+    commitShot(shotToUpload, captionToSave);
   }
 
   return (
@@ -1538,8 +1583,14 @@ export function CameraViewfinder({
         {/* Post-capture Approval Overlay (Tekrar Çek / Zarfa Gönder) */}
         {pendingShot && (
           <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 px-5 backdrop-blur-xl">
-            <div className="w-full max-w-xs rounded-[8px] bg-[#F6F4EF] p-3 pb-5 text-zinc-900 shadow-[0_28px_90px_rgba(0,0,0,0.85)]">
-              <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
+            <div
+              className={`w-full max-w-xs rounded-[8px] p-3 pb-4 shadow-[0_28px_90px_rgba(0,0,0,0.85)] ${
+                isDarkFrame
+                  ? "border border-white/15 bg-zinc-900 text-zinc-100"
+                  : "bg-[#F6F4EF] text-zinc-900"
+              }`}
+            >
+              <div className="relative overflow-hidden rounded-[2px] bg-zinc-950">
                 {pendingShot.mediaType === "video" ? (
                   <video
                     src={pendingShot.previewUrl}
@@ -1547,24 +1598,48 @@ export function CameraViewfinder({
                     loop
                     playsInline
                     controls
-                    className="max-h-[52dvh] w-full object-contain"
+                    className="max-h-[48dvh] w-full object-contain"
                   />
                 ) : (
                   <img
                     src={pendingShot.previewUrl}
                     alt="Çekilen fotoğraf önizlemesi"
-                    className="max-h-[52dvh] w-full object-contain"
+                    className="max-h-[48dvh] w-full object-contain"
                   />
                 )}
               </div>
-              <div className="mt-3 flex items-center justify-between px-0.5">
-                <span className="font-serif text-base italic text-zinc-900">
+              <div className="mt-2.5 flex items-center justify-between px-0.5">
+                <span
+                  className={`font-serif text-base italic ${
+                    isDarkFrame ? "text-zinc-100" : "text-zinc-900"
+                  }`}
+                >
                   {guest.guestName}
                 </span>
-                <span className="font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                <span
+                  className={`font-mono text-[10px] tracking-widest uppercase ${
+                    isDarkFrame ? "text-zinc-400" : "text-zinc-500"
+                  }`}
+                >
                   {pendingShot.filmLabel}
                 </span>
               </div>
+              <input
+                type="text"
+                maxLength={80}
+                value={pendingCaption}
+                onChange={(e) => setPendingCaption(e.target.value)}
+                placeholder={
+                  isEn
+                    ? "Write a short note (optional)..."
+                    : "Kısa bir not yaz (isteğe bağlı)..."
+                }
+                className={`mt-2 w-full rounded-md border px-2.5 py-1.5 text-xs focus:outline-none ${
+                  isDarkFrame
+                    ? "border-white/15 bg-black/50 text-white placeholder:text-zinc-500 focus:border-white/35"
+                    : "border-zinc-300/80 bg-white/80 text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500"
+                }`}
+              />
             </div>
 
             <div className="mt-5 flex w-full max-w-xs items-center gap-3">
@@ -1785,6 +1860,38 @@ export function CameraViewfinder({
                     <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
                     {isEn ? "Saving" : "Kaydediliyor"}
                   </span>
+                )}
+
+                {capsule.blind_mode && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-200 backdrop-blur-xl">
+                    {isEn ? "BLIND MODE" : "KÖR MOD"}
+                  </span>
+                )}
+
+                {capsulePrompts.length > 0 && !isOutOfShots && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActivePromptIndex((prev) =>
+                        prev + 1 >= capsulePrompts.length ? -1 : prev + 1
+                      )
+                    }
+                    className="pointer-events-auto inline-flex max-w-[210px] items-center gap-1.5 truncate rounded-full border border-white/20 bg-black/65 px-2.5 py-1 text-[10px] font-medium text-zinc-100 backdrop-blur-xl transition hover:border-white/40"
+                    title={
+                      isEn
+                        ? "Tap to switch photo challenge"
+                        : "Görevi değiştirmek için dokun"
+                    }
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
+                    <span className="truncate">
+                      {activePrompt
+                        ? activePrompt
+                        : isEn
+                          ? "Show challenge"
+                          : "Görev seç"}
+                    </span>
+                  </button>
                 )}
               </div>
             </div>

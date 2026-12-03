@@ -27,6 +27,8 @@ export async function POST(request: Request) {
     const guestName =
       typeof body.guestName === "string" ? body.guestName.trim() : "";
     const r2Key = typeof body.r2Key === "string" ? body.r2Key.trim() : "";
+    const rawCaption = typeof body.caption === "string" ? body.caption.trim() : "";
+    const caption = rawCaption.length > 0 ? rawCaption.slice(0, 80) : null;
 
     if (!slug || guestId.length < 8 || guestId.length > 100) {
       return NextResponse.json(
@@ -79,6 +81,7 @@ export async function POST(request: Request) {
           guestId,
           guestName,
           r2Key,
+          caption,
         });
         return NextResponse.json(
           {
@@ -158,6 +161,7 @@ export async function POST(request: Request) {
         guest_id: guestId,
         guest_name: guestName,
         r2_key: r2Key,
+        ...(caption ? { caption } : {}),
       })
       .select("id, created_at")
       .single();

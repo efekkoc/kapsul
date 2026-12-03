@@ -1,3 +1,5 @@
+export type CapsuleFrameTheme = "cream" | "dark";
+
 export interface CapsuleRecord {
   id: string;
   slug: string;
@@ -7,6 +9,9 @@ export interface CapsuleRecord {
   created_by: string;
   created_at: string;
   has_pin?: boolean;
+  blind_mode?: boolean;
+  frame_theme?: CapsuleFrameTheme;
+  prompts?: string[];
 }
 
 export interface PhotoRecord {
@@ -27,6 +32,11 @@ export interface HostParticipantStat {
   lastShotAt: string;
 }
 
+export interface CapsuleActivityItem {
+  guestName: string;
+  createdAt: string;
+}
+
 export interface CapsuleDetailsResponse {
   capsule: CapsuleRecord;
   serverNow: string;
@@ -35,6 +45,7 @@ export interface CapsuleDetailsResponse {
   participantCount: number;
   guestShotsUsed: number;
   participants?: HostParticipantStat[];
+  recentActivity?: CapsuleActivityItem[];
 }
 
 export interface RevealedPhoto {

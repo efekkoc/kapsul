@@ -25,13 +25,18 @@ async function fetchCapsuleBySlug(slug: string): Promise<CapsuleRecord | null> {
       created_by: local.created_by,
       created_at: local.created_at,
       has_pin: Boolean(local.pin_code),
+      blind_mode: Boolean(local.blind_mode),
+      frame_theme: local.frame_theme === "dark" ? "dark" : "cream",
+      prompts: Array.isArray(local.prompts) ? local.prompts : [],
     };
   }
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("capsules")
-    .select("id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code")
+    .select(
+      "id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code, blind_mode, frame_theme, prompts"
+    )
     .eq("slug", cleanSlug)
     .maybeSingle();
 
@@ -48,6 +53,9 @@ async function fetchCapsuleBySlug(slug: string): Promise<CapsuleRecord | null> {
     created_by: data.created_by,
     created_at: data.created_at,
     has_pin: Boolean(data.pin_code),
+    blind_mode: Boolean(data.blind_mode),
+    frame_theme: data.frame_theme === "dark" ? "dark" : "cream",
+    prompts: Array.isArray(data.prompts) ? (data.prompts as string[]) : [],
   };
 }
 

@@ -14,7 +14,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import type { CapsuleRecord } from "@/lib/types";
+import type { CapsuleActivityItem, CapsuleRecord } from "@/lib/types";
 import { formatCountdownTurkish, formatTurkishDateTime } from "@/lib/time";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
@@ -28,6 +28,7 @@ interface LivePartyTvBoardProps {
   initialServerNow: string;
   initialTotalPhotos: number;
   initialParticipantCount: number;
+  initialRecentActivity?: CapsuleActivityItem[];
 }
 
 export function LivePartyTvBoard({
@@ -35,6 +36,7 @@ export function LivePartyTvBoard({
   initialServerNow,
   initialTotalPhotos,
   initialParticipantCount,
+  initialRecentActivity = [],
 }: LivePartyTvBoardProps) {
   const router = useRouter();
   const { lang } = useLanguage();
@@ -46,6 +48,10 @@ export function LivePartyTvBoard({
   const [participantCount, setParticipantCount] = useState(
     initialParticipantCount
   );
+  const [recentActivity, setRecentActivity] = useState<CapsuleActivityItem[]>(
+    initialRecentActivity
+  );
+  const [activityIdx, setActivityIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const clockOffsetMsRef = useRef<number>(
@@ -93,6 +99,9 @@ export function LivePartyTvBoard({
         if (typeof data.participantCount === "number") {
           setParticipantCount(data.participantCount);
         }
+        if (Array.isArray(data.recentActivity)) {
+          setRecentActivity(data.recentActivity as CapsuleActivityItem[]);
+        }
       } catch {
         // Non-fatal
       }
@@ -103,6 +112,14 @@ export function LivePartyTvBoard({
       clearInterval(poll);
     };
   }, [capsule.slug]);
+
+  useEffect(() => {
+    if (recentActivity.length <= 1) return;
+    const t = setInterval(() => {
+      setActivityIdx((i) => (i + 1) % recentActivity.length);
+    }, 4000);
+    return () => clearInterval(t);
+  }, [recentActivity.length]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -238,6 +255,20 @@ export function LivePartyTvBoard({
               </div>
             </div>
           </div>
+
+          {/* Live Activity Pulse */}
+          {recentActivity.length > 0 && !isRevealed && (
+            <div className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs text-zinc-200 backdrop-blur-xl">
+              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
+              <Camera className="h-3.5 w-3.5 text-zinc-300" />
+              <span>
+                <strong className="font-semibold text-white">
+                  {recentActivity[activityIdx % recentActivity.length]?.guestName}
+                </strong>{" "}
+                {isEn ? "just snapped a shot!" : "az önce 1 kare yakaladı!"}
+              </span>
+            </div>
+          )}
 
           {isRevealed && (
             <div>

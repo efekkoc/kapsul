@@ -22,6 +22,13 @@ function toPublicCapsule(row: Record<string, unknown>) {
     created_by: row.created_by as string,
     created_at: row.created_at as string,
     has_pin: Boolean(row.pin_code || row.has_pin),
+    blind_mode: Boolean(row.blind_mode),
+    frame_theme: row.frame_theme === "dark" ? ("dark" as const) : ("cream" as const),
+    prompts: Array.isArray(row.prompts)
+      ? (row.prompts as unknown[]).filter(
+          (p): p is string => typeof p === "string" && p.trim().length > 0
+        )
+      : [],
   };
 }
 
@@ -67,7 +74,7 @@ export async function GET(
     const { data: capsule, error: capsuleError } = await supabase
       .from("capsules")
       .select(
-        "id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code, host_token"
+        "id, slug, title, max_shots, reveal_at, created_by, created_at, pin_code, host_token, blind_mode, frame_theme, prompts"
       )
       .eq("slug", cleanSlug)
       .maybeSingle();
@@ -141,6 +148,14 @@ export async function GET(
     const now = new Date();
     const isRevealed = now.getTime() >= new Date(capsule.reveal_at).getTime();
 
+    const recentActivity = [...rows]
+      .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))
+      .slice(0, 6)
+      .map((r) => ({
+        guestName: r.guest_name,
+        createdAt: r.created_at,
+      }));
+
     return NextResponse.json({
       capsule: toPublicCapsule(capsule as unknown as Record<string, unknown>),
       serverNow: now.toISOString(),
@@ -148,6 +163,7 @@ export async function GET(
       totalPhotos,
       participantCount: uniqueGuests.size,
       guestShotsUsed,
+      recentActivity,
       ...(participants ? { participants } : {}),
     });
   } catch (err) {
