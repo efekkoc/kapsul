@@ -76,23 +76,55 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: "Kapsül",
-  alternateName: "Kapsül Cam",
-  url: SITE_URL,
-  applicationCategory: "PhotographyApplication",
-  operatingSystem: "iOS, Android, Web",
-  inLanguage: "tr-TR",
-  description:
-    "Etkinlikler ve buluşmalar için uygulama indirmeden çalışan tek kullanımlık 35mm dijital film kamerası.",
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "TRY",
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Kapsül",
+    alternateName: ["Kapsül Cam", "KapsulCam", "Kapsül Kamera"],
+    url: SITE_URL,
+    applicationCategory: "PhotographyApplication",
+    operatingSystem: "iOS, Android, Web",
+    inLanguage: "tr-TR",
+    description:
+      "Etkinlikler, partiler ve düğünler için uygulama indirmeden çalışan tek kullanımlık 35mm dijital film kamerası.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "TRY",
+    },
   },
-};
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "Kapsül (kapsulcam.com.tr) nedir ve nasıl çalışır?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Kapsül, etkinlikler, doğum günleri, düğünler ve arkadaş buluşmaları için uygulama indirmeden çalışan tek kullanımlık 35mm dijital film kamerasıdır. Tek link veya QR kod ile herkes katılır, poz hakkı kadar fotoğraf ve video çeker; tüm kareler belirlenen yıkanma saatinde hep birlikte açılır.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Misafirlerin uygulama indirmesi veya hesap açması gerekiyor mu?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Hayır. Kapsül tamamen tarayıcı üzerinden çalışır. Misafirler QR kodu okutup veya linke tıklayıp sadece isimlerini yazarak saniyeler içinde çekime başlar.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Fotoğraflar ne zaman görünür olur?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Ev sahibinin belirlediği yıkanma saatine kadar tüm fotoğraflar kilitli kalır. Süre dolduğunda film rulosu banyo edilir ve tüm Polaroid kareler ortak galeride açılır.",
+        },
+      },
+    ],
+  },
+];
 
 export default function RootLayout({
   children,

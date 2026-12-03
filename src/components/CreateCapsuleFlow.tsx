@@ -1117,6 +1117,107 @@ export function CreateCapsuleFlow() {
               )}
             </button>
           </form>
+
+          {/* Minimal How It Works & SEO FAQ */}
+          <section
+            aria-label={isEn ? "How Kapsül works" : "Kapsül nasıl çalışır"}
+            className="mt-8 space-y-4"
+          >
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-3 backdrop-blur-xl">
+                <div className="font-mono text-[10px] font-semibold text-zinc-400">
+                  01
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-zinc-200">
+                  {isEn ? "Create & Share" : "Kapsül Aç"}
+                </div>
+                <div className="mt-0.5 text-[10px] text-zinc-500">
+                  {isEn ? "Single link or QR" : "Tek link / QR"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-3 backdrop-blur-xl">
+                <div className="font-mono text-[10px] font-semibold text-zinc-400">
+                  02
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-zinc-200">
+                  {isEn ? "Shoot 35mm" : "35mm Çek"}
+                </div>
+                <div className="mt-0.5 text-[10px] text-zinc-500">
+                  {isEn ? "No app needed" : "Uygulama yok"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-3 backdrop-blur-xl">
+                <div className="font-mono text-[10px] font-semibold text-zinc-400">
+                  03
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-zinc-200">
+                  {isEn ? "Reveal Together" : "Birlikte Yıka"}
+                </div>
+                <div className="mt-0.5 text-[10px] text-zinc-500">
+                  {isEn ? "Unlocks on time" : "Saatinde açılır"}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5 backdrop-blur-xl">
+              <h2 className="mb-2 text-xs font-semibold tracking-wide text-zinc-300">
+                {isEn ? "Frequently Asked Questions" : "Sıkça Sorulan Sorular"}
+              </h2>
+              <div className="divide-y divide-white/[0.07] text-xs">
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "What is Kapsül?"
+                        : "Kapsül (Kapsül Kamera) nedir?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "Kapsül is a shared 35mm disposable digital camera web app for parties, weddings, and hangouts. Everyone shoots with analog film stocks and photos unlock together at reveal time."
+                      : "Kapsül; partiler, düğünler, doğum günleri ve arkadaş buluşmaları için tarayıcıda çalışan ortak tek kullanımlık 35mm dijital film kamerasıdır. Herkes anı yakalar, fotoğraflar belirlenen saatte hep birlikte yıkanır."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "Do guests need to download an app?"
+                        : "Misafirlerin uygulama indirmesi gerekir mi?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "No. Guests simply scan the QR code or open the link on iPhone or Android, enter their name, and start shooting immediately."
+                      : "Hayır. Misafirler QR kodu okutup veya linke tıklayıp iPhone/Android tarayıcısından yalnızca isimlerini yazarak anında çekime başlar; hesap açmak gerekmez."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "Can we download all photos after reveal?"
+                        : "Film yıkandıktan sonra tüm fotoğrafları indirebilir miyiz?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "Yes! Once developed, you can save individual Polaroids, export 9:16 Story cards, 4-frame Photo Booth strips, Reels videos, 35mm contact sheets, or download everything as a ZIP."
+                      : "Evet! Yıkanma saati geldiğinde kareleri tek tek kaydedebilir, 9:16 Story kartı, 4'lü Photo Booth şeridi, Reels videosu, 35mm kontak baskı veya tümünü ZIP olarak indirebilirsin."}
+                  </p>
+                </details>
+              </div>
+            </div>
+          </section>
         </main>
 
         <footer className="text-center text-[11px] text-zinc-500">
