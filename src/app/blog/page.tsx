@@ -33,22 +33,6 @@ const POSTS = [
 export default function BlogPage() {
   return (
     <div className="min-h-dvh bg-[#060607]">
-      <header className="border-b border-white/[0.06] bg-[#060607]/80 backdrop-blur-xl sticky top-0 z-20">
-        <div className="mx-auto max-w-4xl px-5 py-3 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight text-white">
-              Kapsül
-            </span>
-          </Link>
-          <Link
-            href="/"
-            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:text-white hover:border-white/20"
-          >
-            ← Ana Sayfa
-          </Link>
-        </div>
-      </header>
-
       <main className="mx-auto max-w-3xl px-5 py-12">
         <section className="space-y-8">
           <div className="flex items-center justify-between">
