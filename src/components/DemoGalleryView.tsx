@@ -25,35 +25,9 @@ interface DemoPhoto {
   time: string;
   likes: number;
   tilt: string;
-  svgDataUrl: string;
-}
-
-function makeAnalogSvg(
-  bg1: string,
-  bg2: string,
-  accent: string,
-  sceneLabel: string,
-  dateStamp: string
-): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="${bg1}"/>
-        <stop offset="100%" stop-color="${bg2}"/>
-      </linearGradient>
-      <radialGradient id="glow" cx="78%" cy="22%" r="55%">
-        <stop offset="0%" stop-color="${accent}" stop-opacity="0.55"/>
-        <stop offset="100%" stop-color="${accent}" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-    <rect width="800" height="600" fill="url(#g)"/>
-    <rect width="800" height="600" fill="url(#glow)"/>
-    <circle cx="400" cy="270" r="110" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
-    <circle cx="400" cy="270" r="62" fill="rgba(255,255,255,0.08)"/>
-    <text x="400" y="280" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="Georgia, serif" font-size="30" font-style="italic">${sceneLabel}</text>
-    <text x="748" y="562" text-anchor="end" fill="#ff7b29" font-family="monospace" font-size="22" font-weight="bold">${dateStamp}</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  imageUrl: string;
+  dateStamp: string;
+  cssFilter: string;
 }
 
 const DEMO_PHOTOS: DemoPhoto[] = [
@@ -66,18 +40,22 @@ const DEMO_PHOTOS: DemoPhoto[] = [
     time: "22:14",
     likes: 12,
     tilt: "-rotate-1",
-    svgDataUrl: makeAnalogSvg("#2c1810", "#0f0907", "#ff9d3b", "35mm · Gold 200", "01.12.2026"),
+    imageUrl: "/demo/demo-1.jpg",
+    dateStamp: "01.12.2026",
+    cssFilter: "contrast(1.1) saturate(1.18) sepia(0.22)",
   },
   {
     id: "d2",
     guestName: "Selin",
     filmLabel: "CINESTILL 800T",
-    caption: "Gece yarısı teras ışıkları ✨",
-    enCaption: "Midnight rooftop lights ✨",
+    caption: "Gece yarısı Boğaz ışıkları ✨",
+    enCaption: "Midnight Bosphorus lights ✨",
     time: "23:40",
     likes: 18,
     tilt: "rotate-1",
-    svgDataUrl: makeAnalogSvg("#0b1d2e", "#060b12", "#ff4733", "35mm · 800T Night", "01.12.2026"),
+    imageUrl: "/demo/demo-2.jpg",
+    dateStamp: "01.12.2026",
+    cssFilter: "contrast(1.16) saturate(1.12) brightness(0.98)",
   },
   {
     id: "d3",
@@ -88,7 +66,9 @@ const DEMO_PHOTOS: DemoPhoto[] = [
     time: "21:05",
     likes: 9,
     tilt: "-rotate-2",
-    svgDataUrl: makeAnalogSvg("#2b231e", "#171311", "#ffd7b5", "35mm · Portra 400", "01.12.2026"),
+    imageUrl: "/demo/demo-3.jpg",
+    dateStamp: "01.12.2026",
+    cssFilter: "none",
   },
   {
     id: "d4",
@@ -99,29 +79,35 @@ const DEMO_PHOTOS: DemoPhoto[] = [
     time: "00:12",
     likes: 14,
     tilt: "rotate-2",
-    svgDataUrl: makeAnalogSvg("#222224", "#09090b", "#ffffff", "Ilford HP5 · B&W", "02.12.2026"),
+    imageUrl: "/demo/demo-4.jpg",
+    dateStamp: "02.12.2026",
+    cssFilter: "none",
   },
   {
     id: "d5",
     guestName: "Selin",
     filmLabel: "35MM IŞIK SIZINTISI",
-    caption: "Film kapağı yanığı efekti 🔥",
-    enCaption: "Analog light leak burn 🔥",
-    time: "00:48",
+    caption: "Gün batımı yürüyüşü 🔥",
+    enCaption: "Golden hour sunset walk 🔥",
+    time: "19:48",
     likes: 11,
     tilt: "-rotate-1",
-    svgDataUrl: makeAnalogSvg("#23110c", "#0e0605", "#ff551a", "35mm · Light Leak", "02.12.2026"),
+    imageUrl: "/demo/demo-5.jpg",
+    dateStamp: "01.12.2026",
+    cssFilter: "contrast(1.1) saturate(1.2) sepia(0.18)",
   },
   {
     id: "d6",
     guestName: "Can",
     filmLabel: "KODAK GOLD 200",
-    caption: "Gecenin kapanış karesi",
-    enCaption: "Closing shot of the night",
+    caption: "Gecenin kapanış karesi 🎆",
+    enCaption: "Closing shot of the night 🎆",
     time: "01:30",
     likes: 16,
     tilt: "rotate-1",
-    svgDataUrl: makeAnalogSvg("#261c12", "#0d0a07", "#ffc266", "35mm · Final Frame", "02.12.2026"),
+    imageUrl: "/demo/demo-6.jpg",
+    dateStamp: "02.12.2026",
+    cssFilter: "contrast(1.12) saturate(1.15) sepia(0.15)",
   },
 ];
 
@@ -297,12 +283,16 @@ export function DemoGalleryView() {
                     : "bg-[#F6F4EF] text-zinc-900 ring-1 ring-black/15"
                 }`}
               >
-                <div className="overflow-hidden rounded-[2px] bg-zinc-900">
+                <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
                   <img
-                    src={photo.svgDataUrl}
+                    src={photo.imageUrl}
                     alt={photo.caption}
+                    style={{ filter: photo.cssFilter }}
                     className="aspect-[4/3] w-full object-cover"
                   />
+                  <span className="pointer-events-none absolute bottom-2 right-2.5 font-mono text-[10px] font-bold tracking-widest text-[#ff7b29] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                    {photo.dateStamp}
+                  </span>
                 </div>
                 <div className="mt-3 px-1">
                   <p
@@ -375,11 +365,17 @@ export function DemoGalleryView() {
             >
               <X className="h-4 w-4" />
             </button>
-            <img
-              src={activePhoto.svgDataUrl}
-              alt={activePhoto.caption}
-              className="w-full rounded-[2px]"
-            />
+            <div className="relative overflow-hidden rounded-[2px] bg-zinc-900">
+              <img
+                src={activePhoto.imageUrl}
+                alt={activePhoto.caption}
+                style={{ filter: activePhoto.cssFilter }}
+                className="max-h-[65dvh] w-full object-contain"
+              />
+              <span className="pointer-events-none absolute bottom-2.5 right-3 font-mono text-xs font-bold tracking-widest text-[#ff7b29] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                {activePhoto.dateStamp}
+              </span>
+            </div>
             <p className="mt-3 font-serif text-base italic">
               &ldquo;{isEn ? activePhoto.enCaption : activePhoto.caption}&rdquo;
             </p>
