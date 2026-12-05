@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
 import {
   Instagram,
@@ -11,14 +12,14 @@ import {
 } from "lucide-react";
 
 const FOOTER_LINKS_TR = [
-  { label: "Hakkımızda", href: "/hakkımızda" },
+  { label: "Hakkımızda", href: "/hakkimizda" },
   { label: "Fiyatlandırma", href: "/fiyatlandirma" },
   { label: "İletişim", href: "/iletisim" },
   { label: "Blog", href: "/blog" },
 ];
 
 const FOOTER_LINKS_EN = [
-  { label: "About", href: "/hakkımızda" },
+  { label: "About", href: "/hakkimizda" },
   { label: "Pricing", href: "/fiyatlandirma" },
   { label: "Contact", href: "/iletisim" },
   { label: "Blog", href: "/blog" },
@@ -37,10 +38,15 @@ const LEGAL_LINKS_EN = [
 ];
 
 export function Footer() {
+  const pathname = usePathname();
   const { lang } = useLanguage();
   const isEn = lang === "en";
   const links = isEn ? FOOTER_LINKS_EN : FOOTER_LINKS_TR;
   const legal = isEn ? LEGAL_LINKS_EN : LEGAL_LINKS_TR;
+
+  if (pathname?.startsWith("/c/")) {
+    return null;
+  }
 
   return (
     <footer className="border-t border-white/[0.06] bg-[#040405]">

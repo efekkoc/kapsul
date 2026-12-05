@@ -47,10 +47,7 @@ import { useToast } from "@/components/Toast";
 import { AmbientPingPongBg } from "@/components/AmbientPingPongBg";
 import { QrCodeCard } from "@/components/QrCodeCard";
 import { PwaInstallGuide } from "@/components/PwaInstallGuide";
-import {
-  LanguageSwitchButton,
-  useLanguage,
-} from "@/components/LanguageProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { downloadPrintableTableCard } from "@/lib/table-card-export";
 
 const SHOT_OPTIONS = [5, 10, 15, 20] as const;
@@ -506,43 +503,30 @@ export function CreateCapsuleFlow() {
     <div className="relative min-h-dvh w-full">
       <AmbientPingPongBg />
 
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-5 py-7">
-        {/* Brand header */}
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-xl">
-              <Aperture className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-white">
-              Kapsül
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <LanguageSwitchButton />
-            <PwaInstallGuide />
+      <div className="relative z-10 mx-auto flex min-h-[calc(100dvh-60px)] w-full max-w-md flex-col justify-between px-5 py-6">
+        {/* Quick action bar */}
+        <header className="flex flex-wrap items-center justify-center gap-2">
+          <PwaInstallGuide />
+          <button
+            type="button"
+            onClick={() => setShowJoinCodeModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>{isEn ? "Join Code" : "Kodla Katıl"}</span>
+          </button>
+          {recentCapsules.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowJoinCodeModal(true)}
+              onClick={() => setShowHistoryModal(true)}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
             >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {isEn ? "Join Code" : "Kodla Katıl"}
-              </span>
+              <History className="h-3.5 w-3.5" />
+              {isEn
+                ? `Capsules (${recentCapsules.length})`
+                : `Kapsüllerim (${recentCapsules.length})`}
             </button>
-            {recentCapsules.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowHistoryModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-zinc-200 backdrop-blur-xl transition active:scale-95 hover:border-white/30 hover:text-white"
-              >
-                <History className="h-3.5 w-3.5" />
-                {isEn
-                  ? `Capsules (${recentCapsules.length})`
-                  : `Kapsüllerim (${recentCapsules.length})`}
-              </button>
-            )}
-          </div>
+          )}
         </header>
 
         {/* Main frosted glass form card */}

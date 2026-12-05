@@ -147,9 +147,9 @@ export default function RootLayout({
         <LanguageProvider>
           <Navigation />
           <ToastProvider>{children}</ToastProvider>
+          <Footer />
           <CookieConsent />
         </LanguageProvider>
-        <Footer />
       </body>
     </html>
   );

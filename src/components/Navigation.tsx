@@ -14,7 +14,7 @@ import { useLanguage, LanguageSwitchButton } from "./LanguageProvider";
 const NAV_ITEMS_TR = [
   { href: "/", label: "Ana Sayfa" },
   { href: "/fiyatlandirma", label: "Fiyatlandırma" },
-  { href: "/hakkımızda", label: "Hakkımızda" },
+  { href: "/hakkimizda", label: "Hakkımızda" },
   { href: "/iletisim", label: "İletişim" },
   { href: "/blog", label: "Blog" },
 ];
@@ -22,7 +22,7 @@ const NAV_ITEMS_TR = [
 const NAV_ITEMS_EN = [
   { href: "/", label: "Home" },
   { href: "/fiyatlandirma", label: "Pricing" },
-  { href: "/hakkımızda", label: "About" },
+  { href: "/hakkimizda", label: "About" },
   { href: "/iletisim", label: "Contact" },
   { href: "/blog", label: "Blog" },
 ];
@@ -34,8 +34,12 @@ export function Navigation() {
   const items = isEn ? NAV_ITEMS_EN : NAV_ITEMS_TR;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+  if (pathname?.startsWith("/c/")) {
+    return null;
+  }
+
   return (
-    <nav className="fixed top-0 left-0 z-40 w-full border-b border-white/[0.06] bg-[#060607]/80 backdrop-blur-xl">
+    <nav className="sticky top-0 z-40 w-full border-b border-white/[0.06] bg-[#060607]/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-3">
         <Link
           href="/"
@@ -64,12 +68,6 @@ export function Navigation() {
             </Link>
           ))}
           <LanguageSwitchButton className="ml-1.5" />
-          <Link
-            href="/fiyatlandirma"
-            className="ml-1.5 rounded-full border border-white/20 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-950 transition hover:bg-zinc-200"
-          >
-            {isEn ? "Pricing" : "Fiyatlandırma"}
-          </Link>
         </div>
 
         <button
@@ -91,6 +89,7 @@ export function Navigation() {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => setIsMenuOpen(false)}
                 className={`block rounded-xl px-4 py-2.5 text-sm font-medium transition ${
                   pathname === item.href
                     ? "bg-white text-zinc-950"
@@ -109,12 +108,6 @@ export function Navigation() {
                 <span>{isEn ? "Türkçe" : "English"}</span>
                 <ChevronRight className="h-4 w-4 text-zinc-500" />
               </button>
-              <Link
-                href="/fiyatlandirma"
-                className="mt-2 block rounded-xl border border-white/20 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-950 text-center transition hover:bg-zinc-200"
-              >
-                {isEn ? "Pricing" : "Fiyatlandırma"}
-              </Link>
             </div>
           </div>
         </div>
