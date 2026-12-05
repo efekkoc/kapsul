@@ -8,9 +8,9 @@ export const STORY_TEMPLATES: {
   label: string;
   desc: string;
 }[] = [
-  { id: "polaroid", label: "Polaroid", desc: "Krem anı defteri" },
-  { id: "filmstrip", label: "Film Şeridi", desc: "Siyah 35mm negatif" },
-  { id: "editorial", label: "Dergi", desc: "Tam ekran kapak" },
+  { id: "polaroid", label: "Polaroid", desc: "Eğik anı kartları" },
+  { id: "filmstrip", label: "Film Şeridi", desc: "35mm kontak baskı" },
+  { id: "editorial", label: "Dergi", desc: "Kapak + alt kareler" },
 ];
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -51,6 +51,131 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
+function drawFilmSprockets(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  opacity = 0.055
+) {
+  ctx.save();
+  ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+  const holeW = 22;
+  const holeH = 34;
+  const gap = 74;
+  for (let y = 52; y < H - 40; y += gap) {
+    ctx.beginPath();
+    ctx.roundRect(18, y, holeW, holeH, 6);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(W - 18 - holeW, y, holeW, holeH, 6);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBaseBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+  baseGrad.addColorStop(0, "#0A0B0E");
+  baseGrad.addColorStop(0.5, "#050506");
+  baseGrad.addColorStop(1, "#0C0D12");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  const bokehSpots = [
+    { x: 200, y: 260, r: 420, a: 0.1 },
+    { x: 880, y: 520, r: 360, a: 0.075 },
+    { x: 240, y: 1460, r: 460, a: 0.08 },
+    { x: 860, y: 1620, r: 420, a: 0.09 },
+  ];
+  for (const spot of bokehSpots) {
+    const g = ctx.createRadialGradient(
+      spot.x,
+      spot.y,
+      20,
+      spot.x,
+      spot.y,
+      spot.r
+    );
+    g.addColorStop(0, `rgba(235, 240, 255, ${spot.a})`);
+    g.addColorStop(0.5, `rgba(180, 195, 225, ${spot.a * 0.35})`);
+    g.addColorStop(1, "rgba(6, 6, 7, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawHeaderAndFooter(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  capsule: CapsuleRecord,
+  totalPhotos: number,
+  participantCount: number
+) {
+  // Header
+  ctx.save();
+  const pillW = 310;
+  const pillH = 46;
+  const pillX = (W - pillW) / 2;
+  const pillY = 98;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 23);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#F4F4F5";
+  ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("35MM FİLM YIKANDI", W / 2, pillY + pillH / 2 + 1);
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font =
+    '700 68px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+  ctx.textBaseline = "top";
+  const displayTitle =
+    capsule.title.length > 20
+      ? `${capsule.title.slice(0, 19)}…`
+      : capsule.title;
+  ctx.fillText(displayTitle, W / 2, 168);
+
+  ctx.fillStyle = "#A1A1AA";
+  ctx.font = '400 25px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText(
+    `${formatTurkishDateTime(capsule.reveal_at)}  ·  ${capsule.created_by}`,
+    W / 2,
+    256
+  );
+  ctx.restore();
+
+  // Footer
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(180, 1676, W - 360, 82, 41);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#FAFAFA";
+  ctx.font = '600 25px "SF Mono", ui-monospace, monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    `${totalPhotos} POZ  ·  ${participantCount} KATILIMCI`,
+    W / 2,
+    1717
+  );
+
+  ctx.fillStyle = "#71717A";
+  ctx.font = '600 21px "SF Mono", ui-monospace, monospace';
+  ctx.fillText("KAPSÜL · 35MM DİJİTAL", W / 2, 1812);
+  ctx.restore();
+}
+
 function drawPolaroidCard(
   ctx: CanvasRenderingContext2D,
   item: { photo: RevealedPhoto; img: HTMLImageElement },
@@ -61,58 +186,51 @@ function drawPolaroidCard(
   ctx.translate(slot.cx, slot.cy);
   ctx.rotate(slot.rot);
 
-  // Soft realistic paper shadow on cream scrapbook paper
-  ctx.shadowColor = "rgba(24, 20, 14, 0.22)";
-  ctx.shadowBlur = 32;
-  ctx.shadowOffsetY = 14;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.68)";
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
 
   const x = -slot.w / 2;
   const y = -slot.h / 2;
-  ctx.fillStyle = "#FFFFFF";
+  ctx.fillStyle = "#F7F5F0";
   ctx.beginPath();
-  ctx.roundRect(x, y, slot.w, slot.h, 8);
+  ctx.roundRect(x, y, slot.w, slot.h, 10);
   ctx.fill();
 
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  ctx.strokeStyle = "rgba(24, 20, 14, 0.08)";
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.08)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const pad = Math.round(slot.w * 0.052);
+  const pad = Math.round(slot.w * 0.05);
   const photoW = slot.w - pad * 2;
   const photoH = Math.round(slot.h * 0.74);
 
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(x + pad, y + pad, photoW, photoH, 3);
+  ctx.roundRect(x + pad, y + pad, photoW, photoH, 4);
   ctx.clip();
   drawCoverImage(ctx, item.img, x + pad, y + pad, photoW, photoH);
   ctx.restore();
 
-  // Translucent beige masking tape on top center
-  ctx.save();
-  ctx.fillStyle = "rgba(214, 202, 182, 0.65)";
-  ctx.fillRect(-48, y - 14, 96, 26);
-  ctx.restore();
-
   const captionCenterY = y + pad + photoH + (slot.h - photoH - pad) * 0.44;
   ctx.fillStyle = "#18181B";
-  ctx.font = `italic 600 ${Math.round(slot.w * 0.064)}px Georgia, serif`;
+  ctx.font = `italic 600 ${Math.round(slot.w * 0.062)}px Georgia, serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText(item.photo.guestName, x + pad + 2, captionCenterY);
 
-  ctx.fillStyle = "#78716C";
+  ctx.fillStyle = "#71717A";
   ctx.font = `600 ${Math.round(slot.w * 0.034)}px "SF Mono", ui-monospace, monospace`;
   ctx.fillText(
     item.photo.filmLabel || "35MM FİLM",
     x + pad + 2,
-    captionCenterY + Math.round(slot.w * 0.056)
+    captionCenterY + Math.round(slot.w * 0.058)
   );
 
-  ctx.fillStyle = "#A8A29E";
+  ctx.fillStyle = "#52525B";
   ctx.font = `600 ${Math.round(slot.w * 0.038)}px "SF Mono", ui-monospace, monospace`;
   ctx.textAlign = "right";
   ctx.fillText(
@@ -125,11 +243,11 @@ function drawPolaroidCard(
 }
 
 /**
- * Renders a crisp 1440×2560 (2K QHD 9:16) lossless PNG Story card with
- * 3 completely distinct visual identities:
- * - `polaroid`: Warm cream/ivory physical scrapbook with taped white Polaroids
- * - `filmstrip`: Pitch-black darkroom 35mm negative contact sheet with amber frame codes
- * - `editorial`: Full-bleed magazine cover poster with giant serif masthead & bottom film strip
+ * Renders a crisp, editorial 1080×1920 (9:16) Instagram Story recap card
+ * supporting 1–6 user-selected photos across 3 distinct templates:
+ * - `polaroid`: Tilted high-res Polaroid collage
+ * - `filmstrip`: 35mm contact-sheet film strip with frame numbers
+ * - `editorial`: Magazine hero cover + crisp supporting grid
  */
 export async function generateStoryRecapBlob(params: {
   capsule: CapsuleRecord;
@@ -147,7 +265,8 @@ export async function generateStoryRecapBlob(params: {
   } = params;
   const W = 1080;
   const H = 1920;
-  const RENDER_SCALE = 4 / 3; // 1440x2560 2K QHD
+  // Render at crisp 1440×2560 (4/3x supersampled 2K QHD) + lossless PNG for razor-sharp typography & photos
+  const RENDER_SCALE = 4 / 3;
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(W * RENDER_SCALE);
@@ -160,6 +279,20 @@ export async function generateStoryRecapBlob(params: {
   ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
+
+  drawBaseBackdrop(ctx, W, H);
+  drawFilmSprockets(ctx, W, H, template === "filmstrip" ? 0.1 : 0.05);
+
+  // Subtle editorial border frame
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(62, 52, W - 124, H - 104, 34);
+  ctx.stroke();
+  ctx.restore();
+
+  drawHeaderAndFooter(ctx, W, capsule, totalPhotos, participantCount);
 
   // Load 1–6 user-selected photos
   const selected = photos.slice(0, 6);
@@ -185,357 +318,211 @@ export async function generateStoryRecapBlob(params: {
     (item): item is { photo: RevealedPhoto; img: HTMLImageElement } =>
       item !== null
   );
+
   const count = validItems.length;
-  const displayTitle =
-    capsule.title.length > 20
-      ? `${capsule.title.slice(0, 19)}…`
-      : capsule.title;
 
-  // ==================================================================
-  // TEMPLATE 1: WARM CREAM SCRAPBOOK POLAROID (LIGHT THEME)
-  // ==================================================================
+  // ------------------------------------------------------------------
+  // TEMPLATE 1: POLAROID COLLAGE (1 to 6 photos)
+  // ------------------------------------------------------------------
   if (template === "polaroid") {
-    // Warm ivory paper background
-    const paperGrad = ctx.createLinearGradient(0, 0, W, H);
-    paperGrad.addColorStop(0, "#F3EFE6");
-    paperGrad.addColorStop(0.5, "#ECE7DC");
-    paperGrad.addColorStop(1, "#E5DFD2");
-    ctx.fillStyle = paperGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle dot-grid notebook texture
-    ctx.fillStyle = "rgba(40, 35, 28, 0.08)";
-    for (let y = 60; y < H - 40; y += 44) {
-      for (let x = 54; x < W - 40; x += 44) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Warm dark ink editorial header
-    ctx.save();
-    ctx.fillStyle = "#78716C";
-    ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "center";
-    ctx.fillText("KAPSÜL ANI DEFTERİ  ·  35MM", W / 2, 118);
-
-    ctx.fillStyle = "#18181B";
-    ctx.font = 'italic 700 78px Georgia, serif';
-    ctx.fillText(displayTitle, W / 2, 204);
-
-    ctx.fillStyle = "#57534E";
-    ctx.font = '400 24px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText(
-      `${formatTurkishDateTime(capsule.reveal_at)}  —  ${capsule.created_by}`,
-      W / 2,
-      258
-    );
-
-    // Thin ink divider line
-    ctx.strokeStyle = "rgba(24, 24, 27, 0.16)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(220, 294);
-    ctx.lineTo(W - 220, 294);
-    ctx.stroke();
-    ctx.restore();
-
     const slotsByCount: Record<
       number,
       { cx: number; cy: number; w: number; h: number; rot: number }[]
     > = {
-      1: [{ cx: W / 2, cy: 990, w: 780, h: 960, rot: -0.025 }],
+      1: [{ cx: W / 2, cy: 980, w: 780, h: 960, rot: -0.02 }],
       2: [
-        { cx: W / 2 - 46, cy: 675, w: 610, h: 560, rot: -0.036 },
-        { cx: W / 2 + 46, cy: 1295, w: 610, h: 560, rot: 0.032 },
+        { cx: W / 2 - 44, cy: 670, w: 610, h: 560, rot: -0.03 },
+        { cx: W / 2 + 44, cy: 1280, w: 610, h: 560, rot: 0.026 },
       ],
       3: [
-        { cx: 320, cy: 675, w: 430, h: 515, rot: -0.04 },
-        { cx: 760, cy: 705, w: 430, h: 515, rot: 0.035 },
-        { cx: W / 2, cy: 1300, w: 500, h: 540, rot: -0.018 },
+        { cx: 325, cy: 670, w: 425, h: 510, rot: -0.032 },
+        { cx: 755, cy: 700, w: 425, h: 510, rot: 0.028 },
+        { cx: W / 2, cy: 1290, w: 500, h: 540, rot: -0.014 },
       ],
       4: [
-        { cx: 315, cy: 680, w: 430, h: 525, rot: -0.035 },
-        { cx: 765, cy: 705, w: 430, h: 525, rot: 0.03 },
-        { cx: 320, cy: 1295, w: 430, h: 525, rot: 0.025 },
-        { cx: 760, cy: 1315, w: 430, h: 525, rot: -0.032 },
+        { cx: 318, cy: 670, w: 426, h: 525, rot: -0.03 },
+        { cx: 762, cy: 695, w: 426, h: 525, rot: 0.026 },
+        { cx: 322, cy: 1285, w: 426, h: 525, rot: 0.022 },
+        { cx: 758, cy: 1305, w: 426, h: 525, rot: -0.028 },
       ],
       5: [
-        { cx: 320, cy: 565, w: 396, h: 410, rot: -0.032 },
-        { cx: 760, cy: 585, w: 396, h: 410, rot: 0.028 },
-        { cx: 324, cy: 1010, w: 396, h: 410, rot: 0.024 },
-        { cx: 756, cy: 1030, w: 396, h: 410, rot: -0.028 },
-        { cx: W / 2, cy: 1455, w: 440, h: 410, rot: -0.015 },
+        { cx: 322, cy: 555, w: 396, h: 410, rot: -0.028 },
+        { cx: 758, cy: 575, w: 396, h: 410, rot: 0.025 },
+        { cx: 326, cy: 995, w: 396, h: 410, rot: 0.02 },
+        { cx: 754, cy: 1015, w: 396, h: 410, rot: -0.024 },
+        { cx: W / 2, cy: 1430, w: 440, h: 410, rot: -0.012 },
       ],
       6: [
-        { cx: 320, cy: 565, w: 396, h: 405, rot: -0.028 },
-        { cx: 760, cy: 580, w: 396, h: 405, rot: 0.026 },
-        { cx: 324, cy: 1005, w: 396, h: 405, rot: 0.022 },
-        { cx: 756, cy: 1020, w: 396, h: 405, rot: -0.026 },
-        { cx: 320, cy: 1445, w: 396, h: 405, rot: -0.022 },
-        { cx: 760, cy: 1460, w: 396, h: 405, rot: 0.024 },
+        { cx: 322, cy: 555, w: 394, h: 405, rot: -0.025 },
+        { cx: 758, cy: 570, w: 394, h: 405, rot: 0.022 },
+        { cx: 326, cy: 990, w: 394, h: 405, rot: 0.02 },
+        { cx: 754, cy: 1005, w: 394, h: 405, rot: -0.022 },
+        { cx: 322, cy: 1425, w: 394, h: 405, rot: -0.018 },
+        { cx: 758, cy: 1440, w: 394, h: 405, rot: 0.02 },
       ],
     };
 
     const slots = slotsByCount[count] ?? slotsByCount[6];
     validItems.forEach((item, idx) => {
-      if (slots[idx]) drawPolaroidCard(ctx, item, slots[idx], idx);
+      if (slots[idx]) {
+        drawPolaroidCard(ctx, item, slots[idx], idx);
+      }
     });
-
-    // Stamp footer on cream paper
-    ctx.save();
-    ctx.fillStyle = "#18181B";
-    ctx.beginPath();
-    ctx.roundRect(220, 1715, W - 440, 74, 37);
-    ctx.fill();
-    ctx.fillStyle = "#F5F5F4";
-    ctx.font = '600 22px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(
-      `${totalPhotos} POZ  ·  ${participantCount} KATILIMCI`,
-      W / 2,
-      1752
-    );
-    ctx.fillStyle = "#78716C";
-    ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
-    ctx.fillText("KAPSÜL", W / 2, 1835);
-    ctx.restore();
   }
 
-  // ==================================================================
-  // TEMPLATE 2: DARKROOM 35MM NEGATIVE FILM STRIP (PURE BLACK + AMBER)
-  // ==================================================================
+  // ------------------------------------------------------------------
+  // TEMPLATE 2: 35MM FILM STRIP / CONTACT SHEET (1 to 6 photos)
+  // ------------------------------------------------------------------
   if (template === "filmstrip") {
-    ctx.fillStyle = "#050505";
-    ctx.fillRect(0, 0, W, H);
+    const areaX = 96;
+    const areaY = 340;
+    const areaW = W - 192;
+    const areaH = 1280;
 
-    // Authentic 35mm sprocket rails on both sides
+    // Dark contact sheet backing
     ctx.save();
-    ctx.fillStyle = "#141416";
-    ctx.fillRect(0, 0, 76, H);
-    ctx.fillRect(W - 76, 0, 76, H);
-
-    ctx.fillStyle = "#050505";
+    ctx.fillStyle = "rgba(14, 14, 16, 0.92)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = 1.5;
-    for (let y = 34; y < H - 30; y += 68) {
-      ctx.beginPath();
-      ctx.roundRect(18, y, 40, 32, 7);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.roundRect(W - 58, y, 40, 32, 7);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Vertical film stock edge markings
-    ctx.fillStyle = "rgba(245, 158, 11, 0.72)";
-    ctx.font = '700 16px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "left";
-    ctx.fillText("KAPSUL 400TX  ·  SAFETY FILM  ·  35MM", 104, 92);
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = '700 58px "SF Mono", ui-monospace, monospace';
-    ctx.fillText(displayTitle.toUpperCase(), 104, 166);
-
-    ctx.fillStyle = "#A1A1AA";
-    ctx.font = '500 20px "SF Mono", ui-monospace, monospace';
-    ctx.fillText(
-      `DATE: ${formatTurkishDateTime(capsule.reveal_at).toUpperCase()}  //  ${totalPhotos} EXP`,
-      104,
-      206
-    );
-
-    // Amber hairline rule
-    ctx.strokeStyle = "rgba(245, 158, 11, 0.45)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(104, 232);
-    ctx.lineTo(W - 104, 232);
+    ctx.roundRect(areaX, areaY, areaW, areaH, 18);
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    // Contact sheet frames
-    const areaX = 104;
-    const areaY = 276;
-    const areaW = W - 208;
-    const areaH = 1480;
-
     const cols = count <= 2 ? 1 : 2;
     const rows = Math.ceil(count / cols);
-    const gapX = 24;
-    const gapY = 52;
-    const cellW = (areaW - gapX * (cols - 1)) / cols;
-    const cellH = (areaH - gapY * (rows - 1)) / rows;
+    const padX = 28;
+    const padY = 32;
+    const gapX = 22;
+    const gapY = 44;
+
+    const cellW = (areaW - padX * 2 - gapX * (cols - 1)) / cols;
+    const cellH = (areaH - padY * 2 - gapY * (rows - 1)) / rows;
 
     validItems.forEach((item, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
-      const x = areaX + col * (cellW + gapX);
-      const y = areaY + row * (cellH + gapY);
+      const x = areaX + padX + col * (cellW + gapX);
+      const y = areaY + padY + row * (cellH + gapY);
 
+      // Frame number above film cell (amber analog contact sheet marking)
       ctx.save();
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = '700 18px "SF Mono", ui-monospace, monospace';
+      ctx.fillStyle = "rgba(255, 165, 80, 0.85)";
+      ctx.font = '600 17px "SF Mono", ui-monospace, monospace';
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
-      ctx.fillText(`▶ ${24 + idx}A`, x, y - 10);
-
-      ctx.fillStyle = "#D4D4D8";
+      ctx.fillText(
+        `${24 + idx}A   ${item.photo.guestName.toUpperCase()}`,
+        x + 2,
+        y - 8
+      );
+      ctx.fillStyle = "rgba(161, 161, 170, 0.8)";
       ctx.textAlign = "right";
-      ctx.fillText(item.photo.guestName.toUpperCase(), x + cellW, y - 10);
+      ctx.fillText(
+        item.photo.filmLabel || "35MM",
+        x + cellW - 2,
+        y - 8
+      );
 
+      // Crisp film frame
       ctx.beginPath();
-      ctx.roundRect(x, y, cellW, cellH, 4);
+      ctx.roundRect(x, y, cellW, cellH, 6);
       ctx.clip();
       drawCoverImage(ctx, item.img, x, y, cellW, cellH);
       ctx.restore();
 
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(x, y, cellW, cellH, 4);
+      ctx.roundRect(x, y, cellW, cellH, 6);
       ctx.stroke();
       ctx.restore();
     });
-
-    // Bottom darkroom lab code
-    ctx.save();
-    ctx.fillStyle = "rgba(245, 158, 11, 0.85)";
-    ctx.font = '700 20px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "left";
-    ctx.fillText(`LAB PROCESSED · ${participantCount} GUESTS`, 104, 1842);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#71717A";
-    ctx.fillText("KAPSÜL 35MM", W - 104, 1842);
-    ctx.restore();
   }
 
-  // ==================================================================
-  // TEMPLATE 3: FULL-BLEED EDITORIAL MAGAZINE COVER (VOGUE POSTER)
-  // ==================================================================
+  // ------------------------------------------------------------------
+  // TEMPLATE 3: EDITORIAL MAGAZINE COVER (Hero + crisp sub-grid)
+  // ------------------------------------------------------------------
   if (template === "editorial" && count > 0) {
-    ctx.fillStyle = "#09090B";
-    ctx.fillRect(0, 0, W, H);
+    const areaX = 96;
+    const areaW = W - 192;
+    const heroY = 345;
+    const heroH = count === 1 ? 1240 : 790;
 
+    // Hero cover photo
     const hero = validItems[0];
-    const heroH = count === 1 ? H : 1260;
-
-    // Edge-to-edge full-bleed cover photography
     ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.65)";
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetY = 16;
     ctx.beginPath();
-    ctx.rect(0, 0, W, heroH);
+    ctx.roundRect(areaX, heroY, areaW, heroH, 20);
     ctx.clip();
-    drawCoverImage(ctx, hero.img, 0, 0, W, heroH);
+    drawCoverImage(ctx, hero.img, areaX, heroY, areaW, heroH);
 
-    // Top masthead gradient for crisp magazine title legibility
-    const topGrad = ctx.createLinearGradient(0, 0, 0, 380);
-    topGrad.addColorStop(0, "rgba(0, 0, 0, 0.72)");
-    topGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, 380);
+    // Subtle bottom gradient caption on hero
+    const grad = ctx.createLinearGradient(0, heroY + heroH - 180, 0, heroY + heroH);
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(1, "rgba(0,0,0,0.78)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(areaX, heroY + heroH - 180, areaW, 180);
 
-    // Bottom dramatic editorial fade into dark footer
-    const bottomGrad = ctx.createLinearGradient(0, heroH - 420, 0, heroH);
-    bottomGrad.addColorStop(0, "rgba(9, 9, 11, 0)");
-    bottomGrad.addColorStop(0.7, "rgba(9, 9, 11, 0.65)");
-    bottomGrad.addColorStop(1, "rgba(9, 9, 11, 1)");
-    ctx.fillStyle = bottomGrad;
-    ctx.fillRect(0, heroH - 420, W, 420);
-    ctx.restore();
-
-    // Magazine Masthead ("KAPSÜL" giant serif + Issue metadata)
-    ctx.save();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-    ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "left";
-    ctx.fillText("SAYI 01  ·  ÖZEL BASKI", 56, 86);
-    ctx.textAlign = "right";
-    ctx.fillText(
-      formatTurkishDateTime(capsule.reveal_at).toUpperCase(),
-      W - 56,
-      86
-    );
-
-    // Giant Vogue-style centered serif masthead
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = '700 112px Georgia, serif';
-    ctx.textAlign = "center";
-    ctx.letterSpacing = "10px";
-    ctx.fillText("KAPSÜL", W / 2, 210);
-    ctx.letterSpacing = "0px";
-
-    // Event headline overlaid dramatically at bottom of cover photo
+    ctx.font = 'italic 600 34px Georgia, serif';
     ctx.textAlign = "left";
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = 'italic 700 76px Georgia, serif';
-    ctx.fillText(displayTitle, 56, heroH - 92);
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${hero.photo.guestName}'in objektifinden`, areaX + 28, heroY + heroH - 26);
 
     ctx.fillStyle = "#D4D4D8";
-    ctx.font = '500 22px "SF Mono", ui-monospace, monospace';
-    ctx.fillText(
-      `KAPAK: ${hero.photo.guestName.toUpperCase()}  ·  ${totalPhotos} KARE  ·  ${participantCount} KATILIMCI`,
-      56,
-      heroH - 44
-    );
+    ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
+    ctx.textAlign = "right";
+    ctx.fillText(hero.photo.filmLabel || "35MM", areaX + areaW - 28, heroY + heroH - 30);
     ctx.restore();
 
-    // Supporting photos strip below cover (clean tight editorial gallery)
+    // Supporting photos below hero (1 to 5 remaining photos)
     const rest = validItems.slice(1);
     if (rest.length > 0) {
-      const stripX = 56;
-      const stripY = heroH + 22;
-      const stripW = W - 112;
-      const stripH = 520;
-      const gap = 16;
-
-      const cols = rest.length <= 3 ? rest.length : rest.length === 4 ? 2 : 3;
-      const rows = Math.ceil(rest.length / cols);
-      const cellW = (stripW - gap * (cols - 1)) / cols;
-      const cellH = (stripH - gap * (rows - 1)) / rows;
+      const subY = heroY + heroH + 26;
+      const subAreaH = 1625 - subY;
+      const gap = 18;
+      const subCols = rest.length <= 3 ? rest.length : rest.length === 4 ? 2 : 3;
+      const subRows = Math.ceil(rest.length / subCols);
+      const cellW = (areaW - gap * (subCols - 1)) / subCols;
+      const cellH = (subAreaH - gap * (subRows - 1)) / subRows;
 
       rest.forEach((item, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = stripX + col * (cellW + gap);
-        const y = stripY + row * (cellH + gap);
+        const col = i % subCols;
+        const row = Math.floor(i / subCols);
+        const x = areaX + col * (cellW + gap);
+        const y = subY + row * (cellH + gap);
 
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(x, y, cellW, cellH, 10);
+        ctx.roundRect(x, y, cellW, cellH, 14);
         ctx.clip();
         drawCoverImage(ctx, item.img, x, y, cellW, cellH);
         ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x, y, cellW, cellH, 14);
+        ctx.stroke();
+        ctx.restore();
       });
     }
-
-    // Minimal magazine barcode-style footer
-    ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(56, 1824);
-    ctx.lineTo(W - 56, 1824);
-    ctx.stroke();
-
-    ctx.fillStyle = "#A1A1AA";
-    ctx.font = '600 18px "SF Mono", ui-monospace, monospace';
-    ctx.textAlign = "left";
-    ctx.fillText(`HOST: ${capsule.created_by.toUpperCase()}`, 56, 1866);
-    ctx.textAlign = "right";
-    ctx.fillText("35MM DIGITAL ARCHIVE", W - 56, 1866);
-    ctx.restore();
   }
 
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("Story görseli oluşturulamadı."));
-    }, "image/png");
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("Story görseli oluşturulamadı."));
+      },
+      "image/png"
+    );
   });
 }
