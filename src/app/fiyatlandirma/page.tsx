@@ -27,7 +27,7 @@ const PLANS_TR = [
   {
     name: "Orta Etkinlik",
     desc: "Düğün, nişan, yılbaşı",
-    price: "399",
+    price: "299",
     period: "kapsül başına",
     shots: "15 poz / kişi",
     capsules: "6-20 kapsül",
@@ -36,7 +36,7 @@ const PLANS_TR = [
       "Özel yıkanma saati",
       "QR kodlu katılım kartı",
       "Tüm fotoğrafları ZIP indir",
-      "Story 9:16 dışa aktarım",
+      "Story 9:16 & Photo Booth şeridi",
       "Öncelikli destek",
     ],
     popular: true,
@@ -44,7 +44,7 @@ const PLANS_TR = [
   {
     name: "Büyük Etkinlik",
     desc: "Kurumsal, konser, festival",
-    price: "299",
+    price: "599",
     period: "kapsül başına",
     shots: "20 poz / kişi",
     capsules: "21+ kapsül",

@@ -7,7 +7,6 @@ import {
   Instagram,
   Twitter,
   Mail,
-  Phone,
   MapPin,
 } from "lucide-react";
 
@@ -49,9 +48,9 @@ export function Footer() {
   }
 
   return (
-    <footer className="border-t border-white/[0.06] bg-[#040405]">
-      <div className="mx-auto max-w-4xl px-5 py-12">
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 mb-12">
+    <footer className="relative z-10 border-t border-white/[0.06] bg-[#040405]">
+      <div className="mx-auto max-w-4xl px-5 py-10">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 mb-8">
           <div className="col-span-2 md:col-span-1">
             <div className="flex items-center gap-2 mb-4">
               <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-xl">
@@ -140,16 +139,13 @@ export function Footer() {
                 <span>hello@kapsulcam.com.tr</span>
               </li>
               <li className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-zinc-500" />
-                <span>+90 212 555 0199</span>
-              </li>
-              <li className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-zinc-500" />
                 <span>İstanbul, Türkiye</span>
               </li>
             </ul>
           </div>
-        <div className="border-t border-white/[0.06] pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        </div>
+        <div className="border-t border-white/[0.06] pt-6 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-[10px] text-zinc-500">
             Kapsül Cam (kapsulcam.com.tr) · Sadece canlı çekim · 35mm analog efekt
           </p>
@@ -160,7 +156,6 @@ export function Footer() {
           </div>
         </div>
       </div>
-    </div>
     </footer>
   );
 }
