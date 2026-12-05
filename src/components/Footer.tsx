@@ -140,19 +140,24 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-zinc-500" />
-                <span>İstanbul, Türkiye</span>
+                <span>{isEn ? "Istanbul, Turkey" : "İstanbul, Türkiye"}</span>
               </li>
             </ul>
           </div>
         </div>
         <div className="border-t border-white/[0.06] pt-6 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-[10px] text-zinc-500">
-            Kapsül Cam (kapsulcam.com.tr) · Sadece canlı çekim · 35mm analog efekt
+            {isEn
+              ? "Kapsül Cam (kapsulcam.com.tr) · Live camera only · 35mm analog effects"
+              : "Kapsül Cam (kapsulcam.com.tr) · Sadece canlı çekim · 35mm analog efekt"}
           </p>
           <div className="flex gap-4 text-[10px] text-zinc-500">
-            <span>© {new Date().getFullYear()} Kapsül. Tüm hakları saklıdır.</span>
+            <span>
+              © {new Date().getFullYear()} Kapsül.{" "}
+              {isEn ? "All rights reserved." : "Tüm hakları saklıdır."}
+            </span>
             <span>·</span>
-            <span>Türkiye’de hizmet verilir.</span>
+            <span>{isEn ? "Made in Istanbul." : "Türkiye’de hizmet verilir."}</span>
           </div>
         </div>
       </div>
