@@ -59,6 +59,63 @@ const REVEAL_PRESETS: { id: RevealPresetId; label: string; enLabel: string }[] =
   { id: "custom", label: "Özel Tarih", enLabel: "Custom Date" },
 ];
 
+const EVENT_TEMPLATES: {
+  id: "wedding" | "birthday" | "trip" | "party";
+  emoji: string;
+  label: string;
+  enLabel: string;
+  maxShots: number;
+  revealPreset: RevealPresetId;
+  frameTheme: "cream" | "dark";
+  prompts: string[];
+  enPrompts: string[];
+}[] = [
+  {
+    id: "wedding",
+    emoji: "💍",
+    label: "Düğün",
+    enLabel: "Wedding",
+    maxShots: 15,
+    revealPreset: "tomorrow_noon",
+    frameTheme: "cream",
+    prompts: ["Gelin & damatla selfie", "Masadaki en komik an", "İlk dans", "Pasta kesimi"],
+    enPrompts: ["Selfie with newlyweds", "Funniest table moment", "First dance", "Cake cutting"],
+  },
+  {
+    id: "birthday",
+    emoji: "🎂",
+    label: "Doğum Günü",
+    enLabel: "Birthday",
+    maxShots: 10,
+    revealPreset: "tomorrow_noon",
+    frameTheme: "cream",
+    prompts: ["Mumları üflerken", "Doğum günü çocuğuyla", "İlk kadeh", "Gece sonu"],
+    enPrompts: ["Blowing candles", "With the birthday star", "First toast", "Late night"],
+  },
+  {
+    id: "trip",
+    emoji: "✈️",
+    label: "Tatil",
+    enLabel: "Trip",
+    maxShots: 20,
+    revealPreset: "in_12h",
+    frameTheme: "cream",
+    prompts: ["Yol manzarası", "Grup selfisi", "En iyi yemek", "Gün batımı"],
+    enPrompts: ["Road view", "Group selfie", "Best meal", "Sunset"],
+  },
+  {
+    id: "party",
+    emoji: "🥂",
+    label: "Parti",
+    enLabel: "Party",
+    maxShots: 10,
+    revealPreset: "in_6h",
+    frameTheme: "dark",
+    prompts: ["Gecenin kombini", "İlk kadeh", "Dans pisti", "Masadaki en komik an"],
+    enPrompts: ["Outfit of the night", "First toast", "Dance floor", "Funniest table moment"],
+  },
+];
+
 export function CreateCapsuleFlow() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -82,6 +139,10 @@ export function CreateCapsuleFlow() {
   const [prompts, setPrompts] = useState<string[]>([]);
   const [customPromptInput, setCustomPromptInput] = useState("");
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [notifyEmail, setNotifyEmail] = useState("");
+  const [notifySaving, setNotifySaving] = useState(false);
+  const [notifySaved, setNotifySaved] = useState(false);
   const [createdPin, setCreatedPin] = useState<string | null>(null);
   const [createdCapsule, setCreatedCapsule] = useState<CapsuleRecord | null>(
     null
@@ -292,6 +353,71 @@ export function CreateCapsuleFlow() {
     router.push(`/c/${createdCapsule.slug}`);
   }
 
+  function applyEventTemplate(tpl: (typeof EVENT_TEMPLATES)[number]) {
+    setActiveTemplateId(tpl.id);
+    setMaxShots(tpl.maxShots);
+    setRevealPreset(tpl.revealPreset);
+    setFrameTheme(tpl.frameTheme);
+    setPrompts(isEn ? tpl.enPrompts : tpl.prompts);
+    setShowAdvancedOptions(true);
+    showToast(
+      isEn
+        ? `${tpl.emoji} ${tpl.enLabel} template applied!`
+        : `${tpl.emoji} ${tpl.label} şablonu uygulandı!`,
+      "success",
+      1800
+    );
+  }
+
+  async function handleSaveNotifyEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!createdCapsule || notifySaving) return;
+    const cleanEmail = notifyEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      showToast(
+        isEn
+          ? "Please enter a valid email address."
+          : "Lütfen geçerli bir e-posta adresi gir.",
+        "error"
+      );
+      return;
+    }
+    setNotifySaving(true);
+    try {
+      const res = await fetch(
+        `/api/capsules/${encodeURIComponent(createdCapsule.slug)}/notify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: cleanEmail }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(
+          data.error ||
+            (isEn ? "Could not save email." : "E-posta kaydedilemedi."),
+          "error"
+        );
+        return;
+      }
+      setNotifySaved(true);
+      showToast(
+        isEn
+          ? "We'll notify you when the film develops!"
+          : "Film yıkandığında haber vereceğiz!",
+        "success"
+      );
+    } catch {
+      showToast(
+        isEn ? "Connection error." : "Bağlantı hatası.",
+        "error"
+      );
+    } finally {
+      setNotifySaving(false);
+    }
+  }
+
   // ------------------------------------------------------------------
   // Instant Share Screen (Monochrome Editorial Frosted Glass)
   // ------------------------------------------------------------------
@@ -484,6 +610,43 @@ export function CreateCapsuleFlow() {
                     ? "Open Live Party TV Screen"
                     : "Canlı Parti Ekranını Aç (TV / Projeksiyon)"}
                 </Link>
+
+                {/* Optional Email Notification */}
+                <form
+                  onSubmit={handleSaveNotifyEmail}
+                  className="mt-1 rounded-2xl border border-white/[0.08] bg-black/35 p-3"
+                >
+                  <div className="mb-1.5 text-[11px] font-medium text-zinc-300">
+                    {isEn
+                      ? "Notify me by email when developed (optional)"
+                      : "Film yıkandığında e-posta ile haber ver (isteğe bağlı)"}
+                  </div>
+                  {notifySaved ? (
+                    <div className="flex items-center gap-1.5 text-xs text-emerald-300">
+                      <Check className="h-3.5 w-3.5" />
+                      {isEn
+                        ? `Reminder saved for ${notifyEmail}`
+                        : `${notifyEmail} adresine hatırlatıcı kaydedildi`}
+                    </div>
+                  ) : (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="email"
+                        value={notifyEmail}
+                        onChange={(e) => setNotifyEmail(e.target.value)}
+                        placeholder={isEn ? "you@example.com" : "ornek@mail.com"}
+                        className="flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={notifySaving}
+                        className="rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
+                      >
+                        {notifySaving ? "..." : isEn ? "Save" : "Kaydet"}
+                      </button>
+                    </div>
+                  )}
+                </form>
               </div>
             </div>
           </main>
@@ -507,6 +670,13 @@ export function CreateCapsuleFlow() {
         {/* Quick action bar */}
         <header className="flex flex-wrap items-center justify-center gap-2">
           <PwaInstallGuide />
+          <Link
+            href="/demo"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-xl transition active:scale-95 hover:border-white/35"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <span>{isEn ? "Demo Gallery" : "Örnek Galeri"}</span>
+          </Link>
           <button
             type="button"
             onClick={() => setShowJoinCodeModal(true)}
@@ -543,6 +713,30 @@ export function CreateCapsuleFlow() {
                 ? "No app install, no sign-up. One link for everyone; all 35mm analog shots unlock together at reveal time."
                 : "Uygulama yok, hesap yok. Tek linkle herkes katılsın; fotoğraflar belirlediğin saatte hep birlikte açılsın."}
             </p>
+          </div>
+
+          {/* 4 Quick Event Templates */}
+          <div className="mb-3 grid grid-cols-4 gap-1.5">
+            {EVENT_TEMPLATES.map((tpl) => {
+              const active = activeTemplateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => applyEventTemplate(tpl)}
+                  className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-medium transition active:scale-95 ${
+                    active
+                      ? "border-white bg-white text-zinc-950 shadow-sm"
+                      : "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:text-white"
+                  }`}
+                >
+                  <span>{tpl.emoji}</span>
+                  <span className="truncate">
+                    {isEn ? tpl.enLabel : tpl.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <form

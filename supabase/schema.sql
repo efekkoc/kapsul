@@ -100,3 +100,27 @@ alter table public.capsules enable row level security;
 alter table public.photos enable row level security;
 
 -- No public anon/authenticated policies are intentionally granted.
+
+create table if not exists public.capsule_reminders (
+  id uuid primary key default gen_random_uuid(),
+  capsule_id uuid not null references public.capsules(id) on delete cascade,
+  email text not null,
+  notified_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (capsule_id, email)
+);
+
+create table if not exists public.print_orders (
+  id uuid primary key default gen_random_uuid(),
+  capsule_id uuid not null references public.capsules(id) on delete cascade,
+  customer_name text not null,
+  contact text not null,
+  address text not null,
+  frame_theme text not null default 'cream',
+  photo_count integer not null,
+  photo_ids jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.capsule_reminders enable row level security;
+alter table public.print_orders enable row level security;

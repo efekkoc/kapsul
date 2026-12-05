@@ -202,6 +202,9 @@ export function CameraViewfinder({
       : null;
   const isDarkFrame = capsule.frame_theme === "dark";
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [notifyEmail, setNotifyEmail] = useState<string>("");
+  const [notifySaving, setNotifySaving] = useState<boolean>(false);
+  const [notifySaved, setNotifySaved] = useState<boolean>(false);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [dockedShot, setDockedShot] = useState<{
     id: number;
@@ -1765,6 +1768,80 @@ export function CameraViewfinder({
                 </div>
               </div>
             </div>
+
+            {/* Optional Email Notification */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (notifySaving) return;
+                const clean = notifyEmail.trim().toLowerCase();
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+                  showToast(
+                    isEn
+                      ? "Enter a valid email address."
+                      : "Geçerli bir e-posta adresi gir.",
+                    "error"
+                  );
+                  return;
+                }
+                setNotifySaving(true);
+                try {
+                  const res = await fetch(
+                    `/api/capsules/${encodeURIComponent(capsule.slug)}/notify`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email: clean }),
+                    }
+                  );
+                  if (!res.ok) throw new Error();
+                  setNotifySaved(true);
+                  showToast(
+                    isEn
+                      ? "We'll email you when the film develops!"
+                      : "Film yıkandığında e-posta ile haber vereceğiz!",
+                    "success"
+                  );
+                } catch {
+                  showToast(
+                    isEn ? "Could not save email." : "E-posta kaydedilemedi.",
+                    "error"
+                  );
+                } finally {
+                  setNotifySaving(false);
+                }
+              }}
+              className="mt-5 w-full max-w-xs rounded-2xl border border-white/12 bg-white/[0.04] p-3 text-left backdrop-blur-xl"
+            >
+              <div className="mb-1.5 text-[11px] font-medium text-zinc-300">
+                {isEn
+                  ? "Email me when the roll develops"
+                  : "Film yıkandığında e-posta ile haber ver"}
+              </div>
+              {notifySaved ? (
+                <div className="flex items-center gap-1.5 text-xs text-emerald-300">
+                  <Check className="h-3.5 w-3.5" />
+                  {isEn ? `Saved: ${notifyEmail}` : `Kaydedildi: ${notifyEmail}`}
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <input
+                    type="email"
+                    value={notifyEmail}
+                    onChange={(e) => setNotifyEmail(e.target.value)}
+                    placeholder={isEn ? "you@example.com" : "ornek@mail.com"}
+                    className="flex-1 rounded-xl border border-white/12 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={notifySaving}
+                    className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50"
+                  >
+                    {notifySaving ? "..." : isEn ? "Notify" : "Haber Ver"}
+                  </button>
+                </div>
+              )}
+            </form>
 
             <button
               type="button"

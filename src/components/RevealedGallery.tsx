@@ -249,6 +249,13 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
   );
   const [isExportingContactSheet, setIsExportingContactSheet] = useState(false);
   const [isExportingBooth, setIsExportingBooth] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printPhotoIds, setPrintPhotoIds] = useState<string[]>([]);
+  const [printName, setPrintName] = useState("");
+  const [printContact, setPrintContact] = useState("");
+  const [printAddress, setPrintAddress] = useState("");
+  const [printSubmitting, setPrintSubmitting] = useState(false);
+  const [printOrderedId, setPrintOrderedId] = useState<string | null>(null);
   const [isSharingSingleStory, setIsSharingSingleStory] = useState(false);
   const [recordingVoicePhotoId, setRecordingVoicePhotoId] = useState<string | null>(
     null
@@ -2419,12 +2426,219 @@ export function RevealedGallery({ capsule }: RevealedGalleryProps) {
                     <FolderArchive className="h-4 w-4 text-zinc-300" />
                     {isEn ? "Download All (ZIP)" : "Tümünü İndir (ZIP)"}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const imgs = photos
+                        .filter((p) => p.mediaType !== "video")
+                        .slice(0, 10)
+                        .map((p) => p.id);
+                      setPrintPhotoIds(imgs);
+                      setPrintOrderedId(null);
+                      setShowPrintModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-400/10 px-5 py-3.5 text-sm font-semibold text-amber-100 transition active:scale-95 hover:border-amber-300/60 hover:bg-amber-400/20"
+                  >
+                    <Sparkles className="h-4 w-4 text-amber-300" />
+                    {isEn
+                      ? "Order Physical Polaroid Prints"
+                      : "Fiziksel Polaroid Baskı Sipariş Et"}
+                  </button>
                 </>
               )}
             </div>
           </section>
         </main>
       </div>
+
+      {/* Physical Polaroid Print Order Modal */}
+      {showPrintModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !printSubmitting && setShowPrintModal(false)}
+          className="fixed inset-0 z-[65] flex items-end justify-center bg-black/85 p-4 backdrop-blur-xl sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-[28px] border border-white/15 bg-zinc-950/95 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  {isEn
+                    ? "Order Physical Polaroid Prints"
+                    : "Fiziksel Polaroid Baskı Siparişi"}
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  {isEn
+                    ? `Select photos to print (${printPhotoIds.length} selected)`
+                    : `Baskıya gönderilecek kareleri seç (${printPhotoIds.length} seçili)`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(false)}
+                aria-label="Kapat"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-zinc-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {printOrderedId ? (
+              <div className="my-6 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-5 text-center">
+                <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-300" />
+                <div className="text-sm font-semibold text-white">
+                  {isEn
+                    ? "Print Request Received!"
+                    : "Baskı Talebin Alındı!"}
+                </div>
+                <p className="mt-1.5 text-xs text-zinc-300">
+                  {isEn
+                    ? `Order #${printOrderedId.slice(0, 8)} — we will reach out shortly for shipping & payment.`
+                    : `Sipariş #${printOrderedId.slice(0, 8)} — kargo ve ödeme onayı için en kısa sürede iletişime geçeceğiz.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowPrintModal(false)}
+                  className="mt-4 rounded-xl bg-white px-5 py-2 text-xs font-semibold text-zinc-950"
+                >
+                  {isEn ? "Close" : "Kapat"}
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (printSubmitting) return;
+                  if (printPhotoIds.length === 0) {
+                    showToast(
+                      isEn ? "Select at least 1 photo." : "En az 1 fotoğraf seç.",
+                      "error"
+                    );
+                    return;
+                  }
+                  setPrintSubmitting(true);
+                  try {
+                    const res = await fetch("/api/print-order", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        slug: capsule.slug,
+                        customerName: printName,
+                        contact: printContact,
+                        address: printAddress,
+                        frameTheme: paperTheme === "noir" ? "dark" : "cream",
+                        photoIds: printPhotoIds,
+                      }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      showToast(
+                        data.error ||
+                          (isEn ? "Order failed." : "Sipariş gönderilemedi."),
+                        "error"
+                      );
+                      return;
+                    }
+                    setPrintOrderedId(data.orderId || "ok");
+                    showToast(
+                      isEn ? "Print order saved!" : "Baskı talebin alındı!",
+                      "success"
+                    );
+                  } catch {
+                    showToast(
+                      isEn ? "Connection error." : "Bağlantı hatası.",
+                      "error"
+                    );
+                  } finally {
+                    setPrintSubmitting(false);
+                  }
+                }}
+                className="mt-4 flex flex-1 flex-col gap-3 overflow-y-auto pr-0.5"
+              >
+                <div className="grid grid-cols-4 gap-1.5 max-h-40 overflow-y-auto rounded-xl border border-white/10 bg-black/40 p-2">
+                  {photos
+                    .filter((p) => p.mediaType !== "video")
+                    .map((p) => {
+                      const selected = printPhotoIds.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setPrintPhotoIds((prev) =>
+                              selected
+                                ? prev.filter((id) => id !== p.id)
+                                : [...prev, p.id].slice(0, 20)
+                            )
+                          }
+                          className={`relative aspect-square overflow-hidden rounded-lg border-2 ${
+                            selected
+                              ? "border-amber-300"
+                              : "border-transparent opacity-50 hover:opacity-90"
+                          }`}
+                        >
+                          <img
+                            src={p.url}
+                            alt={p.guestName}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      );
+                    })}
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  value={printName}
+                  onChange={(e) => setPrintName(e.target.value)}
+                  placeholder={isEn ? "Full Name" : "Ad Soyad"}
+                  className="rounded-xl border border-white/12 bg-black/50 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  required
+                  value={printContact}
+                  onChange={(e) => setPrintContact(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? "Phone or Email (e.g. 05xx...)"
+                      : "Telefon veya E-posta (Örn: 05xx...)"
+                  }
+                  className="rounded-xl border border-white/12 bg-black/50 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
+                />
+                <textarea
+                  rows={2}
+                  required
+                  value={printAddress}
+                  onChange={(e) => setPrintAddress(e.target.value)}
+                  placeholder={
+                    isEn ? "Delivery Address (City, Street...)" : "Teslimat Adresi (İl, İlçe, Açık Adres)"
+                  }
+                  className="rounded-xl border border-white/12 bg-black/50 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
+                />
+
+                <button
+                  type="submit"
+                  disabled={printSubmitting || printPhotoIds.length === 0}
+                  className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50"
+                >
+                  {printSubmitting
+                    ? isEn
+                      ? "Sending..."
+                      : "Gönderiliyor..."
+                    : isEn
+                      ? `Request ${printPhotoIds.length} Prints`
+                      : `${printPhotoIds.length} Baskı Talebi Gönder`}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Story Photo Picker & Live 9:16 Preview Modal */}
       {showStoryPicker && (
