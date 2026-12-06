@@ -141,10 +141,10 @@ export function PrivacyView() {
                 ? "To exercise your rights, contact us at "
                 : "Hak talepleriniz için "}
               <a
-                href="mailto:hello@kapsulcam.com.tr"
+                href="mailto:kapsulcamapp@gmail.com"
                 className="text-zinc-200 underline underline-offset-2 hover:text-white"
               >
-                hello@kapsulcam.com.tr
+                kapsulcamapp@gmail.com
               </a>
               {isEn ? "." : " adresinden bize ulaşabilirsiniz."}
             </p>
@@ -185,7 +185,7 @@ export function PrivacyView() {
             </h2>
             <ul className="space-y-2 text-zinc-300 text-sm leading-relaxed mt-3">
               <li>
-                {isEn ? "Email" : "E-posta"}: hello@kapsulcam.com.tr
+                {isEn ? "Email" : "E-posta"}: kapsulcamapp@gmail.com
               </li>
               <li>
                 {isEn ? "Address" : "Adres"}:{" "}
@@ -267,7 +267,7 @@ export function CookiePolicyView() {
               {isEn ? "Contact" : "İletişim"}
             </h2>
             <p className="text-zinc-300 text-sm leading-relaxed">
-              hello@kapsulcam.com.tr
+              kapsulcamapp@gmail.com
             </p>
           </section>
         </article>
@@ -354,8 +354,8 @@ export function TermsView() {
             </h2>
             <p className="text-zinc-300 text-sm leading-relaxed">
               {isEn
-                ? "You can reach us at hello@kapsulcam.com.tr."
-                : "hello@kapsulcam.com.tr adresinden bize ulaşabilirsiniz."}
+                ? "You can reach us at kapsulcamapp@gmail.com."
+                : "kapsulcamapp@gmail.com adresinden bize ulaşabilirsiniz."}
             </p>
           </section>
         </article>

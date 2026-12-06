@@ -350,10 +350,10 @@ export function ContactView() {
                       {isEn ? "Email" : "E-posta"}
                     </div>
                     <a
-                      href="mailto:hello@kapsulcam.com.tr"
+                      href="mailto:kapsulcamapp@gmail.com"
                       className="text-sm text-zinc-200 hover:text-white transition"
                     >
-                      hello@kapsulcam.com.tr
+                      kapsulcamapp@gmail.com
                     </a>
                   </div>
                 </div>

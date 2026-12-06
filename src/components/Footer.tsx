@@ -139,7 +139,7 @@ export function Footer() {
             <ul className="space-y-2.5 text-xs text-zinc-300">
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-zinc-500" />
-                <span>hello@kapsulcam.com.tr</span>
+                <span>kapsulcamapp@gmail.com</span>
               </li>
               <li className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-zinc-500" />
