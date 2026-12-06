@@ -13,7 +13,6 @@ import { useLanguage, LanguageSwitchButton } from "./LanguageProvider";
 
 const NAV_ITEMS_TR = [
   { href: "/", label: "Ana Sayfa" },
-  { href: "/fiyatlandirma", label: "Fiyatlandırma" },
   { href: "/hakkimizda", label: "Hakkımızda" },
   { href: "/iletisim", label: "İletişim" },
   { href: "/blog", label: "Blog" },
@@ -21,7 +20,6 @@ const NAV_ITEMS_TR = [
 
 const NAV_ITEMS_EN = [
   { href: "/", label: "Home" },
-  { href: "/fiyatlandirma", label: "Pricing" },
   { href: "/hakkimizda", label: "About" },
   { href: "/iletisim", label: "Contact" },
   { href: "/blog", label: "Blog" },

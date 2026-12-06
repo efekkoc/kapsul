@@ -5,21 +5,18 @@ import { usePathname } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
 import {
   Instagram,
-  Twitter,
   Mail,
   MapPin,
 } from "lucide-react";
 
 const FOOTER_LINKS_TR = [
   { label: "Hakkımızda", href: "/hakkimizda" },
-  { label: "Fiyatlandırma", href: "/fiyatlandirma" },
   { label: "İletişim", href: "/iletisim" },
   { label: "Blog", href: "/blog" },
 ];
 
 const FOOTER_LINKS_EN = [
   { label: "About", href: "/hakkimizda" },
-  { label: "Pricing", href: "/fiyatlandirma" },
   { label: "Contact", href: "/iletisim" },
   { label: "Blog", href: "/blog" },
 ];
@@ -118,13 +115,19 @@ export function Footer() {
                 <Instagram className="h-4 w-4" />
               </a>
               <a
-                href="https://twitter.com/kapsulcam"
+                href="https://x.com/kapsulcam"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:text-white hover:border-white/30"
-                aria-label="Twitter"
+                aria-label="X"
               >
-                <Twitter className="h-4 w-4" />
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5 fill-current"
+                  aria-hidden="true"
+                >
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
               </a>
             </div>
           </div>
