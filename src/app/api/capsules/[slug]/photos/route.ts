@@ -9,6 +9,7 @@ import {
   localListPhotos,
 } from "@/lib/local-store";
 import type { CapsuleRecord, PhotoRecord, RevealedPhoto } from "@/lib/types";
+import { hasValidPinCookie } from "@/lib/pin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,6 +68,13 @@ export async function GET(
         );
       }
 
+      if (!hasValidPinCookie(request, cleanSlug, (capsule as CapsuleRecord & { pin_code?: string | null }).pin_code)) {
+        return NextResponse.json(
+          { error: "Bu kapsül şifreli. Fotoğrafları görmek için 4 haneli giriş kodunu doğrula." },
+          { status: 403 }
+        );
+      }
+
       const serverNow = new Date();
       if (serverNow.getTime() < new Date(capsule.reveal_at).getTime()) {
         return NextResponse.json(
@@ -105,6 +113,13 @@ export async function GET(
       }
 
       capsule = fetchedCapsule as CapsuleRecord;
+
+      if (!hasValidPinCookie(request, cleanSlug, (capsule as CapsuleRecord & { pin_code?: string | null }).pin_code)) {
+        return NextResponse.json(
+          { error: "Bu kapsül şifreli. Fotoğrafları görmek için 4 haneli giriş kodunu doğrula." },
+          { status: 403 }
+        );
+      }
 
       const serverNow = new Date();
       if (serverNow.getTime() < new Date(capsule.reveal_at).getTime()) {

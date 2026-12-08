@@ -3,6 +3,8 @@ import { randomBytes } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { generateSlug } from "@/lib/slug";
 import { isSupabaseConfigured, localCreateCapsule } from "@/lib/local-store";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { setPinCookie } from "@/lib/pin-auth";
 
 export const runtime = "nodejs";
 
@@ -11,6 +13,15 @@ const ALLOWED_MAX_SHOTS_MAX = 50;
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`create-capsule:${ip}`, 10, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      return rateLimitResponse(
+        rl.retryAfterSec,
+        "Kısa sürede çok fazla kapsül oluşturdun. Lütfen biraz bekleyip tekrar dene."
+      );
+    }
+
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
       return NextResponse.json(
@@ -106,7 +117,11 @@ export async function POST(request: Request) {
         frameTheme,
         prompts,
       });
-      return NextResponse.json({ capsule, hostToken }, { status: 201 });
+      const response = NextResponse.json({ capsule, hostToken }, { status: 201 });
+      if (pinCode) {
+        setPinCookie(response, capsule.slug, pinCode);
+      }
+      return response;
     }
 
     const supabase = getSupabaseAdmin();
@@ -133,13 +148,17 @@ export async function POST(request: Request) {
         .single();
 
       if (!error && data) {
-        return NextResponse.json(
+        const response = NextResponse.json(
           {
             capsule: { ...data, has_pin: Boolean(pinCode) },
             hostToken,
           },
           { status: 201 }
         );
+        if (pinCode) {
+          setPinCookie(response, data.slug as string, pinCode);
+        }
+        return response;
       }
 
       if (error?.code !== "23505") {

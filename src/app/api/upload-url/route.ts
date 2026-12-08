@@ -9,6 +9,8 @@ import {
   localGetCapsuleBySlug,
   localGetPhotoStats,
 } from "@/lib/local-store";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { hasValidPinCookie } from "@/lib/pin-auth";
 
 export const runtime = "nodejs";
 
@@ -34,6 +36,12 @@ const ALLOWED_FILMS = new Set([
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`upload-url:${ip}`, 60, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.retryAfterSec);
+    }
+
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
       return NextResponse.json(
@@ -99,7 +107,7 @@ export async function POST(request: Request) {
       }
     }
 
-    let capsule: { id: string; max_shots: number; reveal_at: string } | null = null;
+    let capsule: { id: string; max_shots: number; reveal_at: string; pin_code?: string | null } | null = null;
     let shotsUsed = 0;
 
     if (!isSupabaseConfigured()) {
@@ -113,7 +121,7 @@ export async function POST(request: Request) {
       const supabase = getSupabaseAdmin();
       const { data, error: capsuleError } = await supabase
         .from("capsules")
-        .select("id, max_shots, reveal_at")
+        .select("id, max_shots, reveal_at, pin_code")
         .eq("slug", slug)
         .maybeSingle();
 
@@ -148,6 +156,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Kapsül bulunamadı." },
         { status: 404 }
+      );
+    }
+
+    if (!hasValidPinCookie(request, slug, capsule.pin_code)) {
+      return NextResponse.json(
+        { error: "Bu kapsül şifreli. Önce 4 haneli giriş kodunu doğrula." },
+        { status: 403 }
       );
     }
 

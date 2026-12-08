@@ -4,6 +4,8 @@ import {
   isSupabaseConfigured,
   localGetCapsuleBySlug,
 } from "@/lib/local-store";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { setPinCookie } from "@/lib/pin-auth";
 
 export const runtime = "nodejs";
 
@@ -14,6 +16,15 @@ export async function POST(
   try {
     const { slug } = await context.params;
     const cleanSlug = slug?.trim().toLowerCase();
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`pin:${ip}:${cleanSlug || "none"}`, 8, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return rateLimitResponse(
+        rl.retryAfterSec,
+        "Çok fazla hatalı şifre denemesi. Lütfen birkaç dakika sonra tekrar dene."
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
 
@@ -58,7 +69,11 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ ok: true });
+    const response = NextResponse.json({ ok: true });
+    if (expectedPin) {
+      setPinCookie(response, cleanSlug, expectedPin);
+    }
+    return response;
   } catch (err) {
     console.error("POST /api/capsules/[slug]/verify-pin error:", err);
     return NextResponse.json(
