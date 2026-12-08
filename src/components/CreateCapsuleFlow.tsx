@@ -1366,6 +1366,75 @@ export function CreateCapsuleFlow() {
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              {(isEn
+                ? [
+                    {
+                      title: "7 Film Stocks & Super 8",
+                      desc: "Kodak Gold, Portra 400, CineStill 800T, Ilford B&W, Warm Leak & 8s video",
+                    },
+                    {
+                      title: "Live Party TV Board",
+                      desc: "Project a real-time slideshow on any TV or projector during the event",
+                    },
+                    {
+                      title: "Photo Booth & Reels",
+                      desc: "Export 4-frame strips, 9:16 Stories, Reels & 35mm contact sheets",
+                    },
+                    {
+                      title: "Full ZIP & Table QR",
+                      desc: "Download all shots as ZIP and print ready-to-use QR table cards",
+                    },
+                    {
+                      title: "Blind Mode & Voice Notes",
+                      desc: "Keep shots hidden until reveal time and attach audio memories",
+                    },
+                    {
+                      title: "Offline Queue & PWA",
+                      desc: "Add to home screen; shots safely queue even with weak venue Wi-Fi",
+                    },
+                  ]
+                : [
+                    {
+                      title: "7 Film Stoku & Super 8",
+                      desc: "Kodak Gold, Portra 400, CineStill 800T, Ilford B&W ve 8 sn video",
+                    },
+                    {
+                      title: "Canlı Parti TV Ekranı",
+                      desc: "Etkinlik sırasında gelen kareleri TV veya projeksiyona canlı yansıt",
+                    },
+                    {
+                      title: "Photo Booth & Story",
+                      desc: "Tek tıkla 4'lü şerit, 9:16 Story, Reels ve 35mm kontak baskı al",
+                    },
+                    {
+                      title: "Tam Kalite ZIP & Masa QR",
+                      desc: "Tüm kareleri ZIP indir, masalar için yazdırılabilir QR kartı üret",
+                    },
+                    {
+                      title: "Kör Çekim & Sesli Not",
+                      desc: "Fotoğraflar saatine kadar gizli kalsın, karelere sesli anı ekle",
+                    },
+                    {
+                      title: "Çevrimdışı Kuyruk & PWA",
+                      desc: "Ana ekrana ekle; zayıf çekimde bile pozlar kaybolmadan kuyrukta bekler",
+                    },
+                  ]
+              ).map((feat) => (
+                <div
+                  key={feat.title}
+                  className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3 backdrop-blur-xl"
+                >
+                  <div className="text-[11px] font-semibold text-zinc-200">
+                    {feat.title}
+                  </div>
+                  <div className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+                    {feat.desc}
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5 backdrop-blur-xl">
               <h2 className="mb-2 text-xs font-semibold tracking-wide text-zinc-300">
                 {isEn ? "Frequently Asked Questions" : "Sıkça Sorulan Sorular"}
@@ -1420,6 +1489,57 @@ export function CreateCapsuleFlow() {
                     {isEn
                       ? "Yes! Once developed, you can save individual Polaroids, export 9:16 Story cards, 4-frame Photo Booth strips, Reels videos, 35mm contact sheets, or download everything as a ZIP."
                       : "Evet! Yıkanma saati geldiğinde kareleri tek tek kaydedebilir, 9:16 Story kartı, 4'lü Photo Booth şeridi, Reels videosu, 35mm kontak baskı veya tümünü ZIP olarak indirebilirsin."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "How does the Live Party TV screen work?"
+                        : "Canlı Parti TV Ekranı nasıl çalışır?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "After creating your capsule, open the /tv board on a laptop or smart TV to show incoming event photos in a live darkroom slideshow."
+                      : "Kapsülünü oluşturduktan sonra yönetici ekranından Canlı TV (/tv) bağlantısını açıp projeksiyona veya televizyona yansıtabilirsin; gelen kareler canlı olarak ekrana akar."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "Are our event photos private?"
+                        : "Etkinlik fotoğraflarımız gizli mi?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "Yes. Capsules are only reachable via their unique link (and optional 4-digit PIN). They are never listed publicly or indexed by search engines."
+                      : "Evet. Kapsülüne sadece özel bağlantıya (ve eklediysen 4 haneli şifreye) sahip kişiler girebilir; hiçbir etkinlik halka açık listelenmez ve arama motorlarına kapatılır."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "What happens if venue internet is weak?"
+                        : "Mekânda internet zayıfsa fotoğraflar kaybolur mu?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "No. Shots are saved to an offline queue on the guest's phone and automatically upload as soon as connection returns."
+                      : "Hayır. Çekilen kareler telefonun çevrimdışı kuyruğunda güvenle saklanır ve internet geldiği anda otomatik olarak kapsüle yüklenir."}
                   </p>
                 </details>
               </div>
