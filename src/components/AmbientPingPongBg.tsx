@@ -20,10 +20,20 @@ export function AmbientPingPongBg({
 }: AmbientPingPongBgProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoError, setVideoError] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduceMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduceMotion(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || videoError) return;
+    if (!video || videoError || reduceMotion) return;
 
     video.defaultMuted = true;
     video.muted = true;
@@ -82,7 +92,7 @@ export function AmbientPingPongBg({
       window.removeEventListener("touchend", tryPlay);
       window.removeEventListener("keydown", tryPlay);
     };
-  }, [playbackRate, src, videoError]);
+  }, [playbackRate, src, videoError, reduceMotion]);
 
   return (
     <div
@@ -93,7 +103,7 @@ export function AmbientPingPongBg({
       <div className="animate-ambient-breathe absolute -left-1/4 -top-1/4 h-[85vh] w-[85vw] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.08)_0%,rgba(180,190,210,0.03)_42%,transparent_72%)] blur-3xl" />
 
       {/* Seamless pre-rendered ping-pong boomerang video */}
-      {!videoError && (
+      {!videoError && !reduceMotion && (
         <video
           ref={videoRef}
           src={src}
@@ -101,7 +111,7 @@ export function AmbientPingPongBg({
           loop
           muted
           playsInline
-          preload="auto"
+          preload="metadata"
           onError={() => setVideoError(true)}
           className="h-full w-full scale-[1.03] object-cover opacity-65"
         />

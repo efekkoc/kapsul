@@ -1542,16 +1542,61 @@ export function CreateCapsuleFlow() {
                       : "Hayır. Çekilen kareler telefonun çevrimdışı kuyruğunda güvenle saklanır ve internet geldiği anda otomatik olarak kapsüle yüklenir."}
                   </p>
                 </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "Can guests upload old photos from their gallery?"
+                        : "Galeriden eski fotoğraf yüklenebiliyor mu?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "No. To keep the authentic disposable camera feel, Kapsül is live camera only — every shot is captured in the moment."
+                      : "Hayır. Gerçek tek kullanımlık kamera ruhunu korumak için Kapsül'de yalnızca anlık canlı çekim yapılır; galeriden eski fotoğraf yüklenemez."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "Can the host remove unwanted photos?"
+                        : "Etkinlik sahibi uygunsuz bir kareyi silebilir mi?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "Yes. The capsule creator can delete any photo from the gallery at any time using their host link."
+                      : "Evet. Kapsülü oluşturan ev sahibi, yönetici bağlantısı üzerinden galerideki herhangi bir fotoğrafı istediği an silebilir."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "What are the shot and guest limits?"
+                        : "Poz hakkı ve misafir sınırı nedir?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "You can set 5 to 20 shots per guest (up to 50 via API) and set reveal time up to 90 days ahead. Anyone with the link can join."
+                      : "Kişi başı poz hakkını 5 ile 20 arasında seçebilir, yıkanma saatini 90 güne kadar ileriye ayarlayabilirsin. Linke sahip tüm misafirlerin katılabilir."}
+                  </p>
+                </details>
               </div>
             </div>
           </section>
         </main>
-
-        <footer className="text-center text-[11px] text-zinc-500">
-          {isEn
-            ? "Kapsül Cam (kapsulcam.com.tr) · Live camera only · 35mm analog effects"
-            : "Kapsül Cam (kapsulcam.com.tr) · Sadece canlı çekim · 35mm analog efekt"}
-        </footer>
       </div>
 
       {/* Join By Code Modal */}

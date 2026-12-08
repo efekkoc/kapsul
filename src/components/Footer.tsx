@@ -10,15 +10,17 @@ import {
 } from "lucide-react";
 
 const FOOTER_LINKS_TR = [
+  { label: "Örnek Galeri", href: "/demo" },
+  { label: "Blog", href: "/blog" },
   { label: "Hakkımızda", href: "/hakkimizda" },
   { label: "İletişim", href: "/iletisim" },
-  { label: "Blog", href: "/blog" },
 ];
 
 const FOOTER_LINKS_EN = [
+  { label: "Example Gallery", href: "/demo" },
+  { label: "Blog", href: "/blog" },
   { label: "About", href: "/hakkimizda" },
   { label: "Contact", href: "/iletisim" },
-  { label: "Blog", href: "/blog" },
 ];
 
 const LEGAL_LINKS_TR = [
@@ -66,7 +68,7 @@ export function Footer() {
 
           <div>
             <h3 className="mb-4 text-[10px] font-semibold tracking-widest text-zinc-400 uppercase">
-              {isEn ? "Product" : "Ürün"}
+              {isEn ? "Explore" : "Keşfet"}
             </h3>
             <ul className="space-y-2.5 text-xs text-zinc-300">
               {links.map((item) => (

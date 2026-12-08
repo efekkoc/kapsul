@@ -70,15 +70,17 @@ export async function generateMetadata({
     if (!capsule) {
       return {
         title: "Kapsül Bulunamadı — Kapsül",
+        robots: { index: false, follow: false },
       };
     }
 
     const title = `${capsule.title} — Kapsül`;
-    const description = `${capsule.created_by} seni "${capsule.title}" kapsülüne davet etti. ${capsule.max_shots} poz hakkın var — uygulama indirmeden 35mm analog anı yakala!`;
+    const description = `${capsule.created_by} seni "${capsule.title}" kapsülüne davet etti. ${capsule.max_shots} poz hakkın var — uygulama indirmeden 35mm analog efektli anı yakala!`;
 
     return {
       title,
       description,
+      robots: { index: false, follow: false },
       openGraph: {
         title,
         description,

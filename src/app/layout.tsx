@@ -13,11 +13,11 @@ const SITE_URL =
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Kapsül Cam (Kapsül) — Tek Kullanımlık Dijital 35mm Film Kamerası",
-    template: "%s | Kapsül Cam",
+    default: "Kapsül — Tek Kullanımlık 35mm Dijital Film Kamerası",
+    template: "%s | Kapsül",
   },
   description:
-    "Kapsül Cam (kapsulcam.com.tr): Uygulama indirmeden, hesap açmadan tek linkle arkadaşlarınla 35mm analog fotoğraflar çek, filmi kilitle, zamanı gelince hep birlikte yıka.",
+    "Kapsül (kapsulcam.com.tr): Uygulama indirmeden, hesap açmadan tek linkle arkadaşlarınla 35mm analog efektli fotoğraflar çek, filmi kilitle, zamanı gelince hep birlikte yıka.",
   keywords: [
     "Kapsül",
     "Kapsül Cam",
@@ -39,15 +39,15 @@ export const metadata: Metadata = {
     locale: "tr_TR",
     url: SITE_URL,
     siteName: "Kapsül",
-    title: "Kapsül — Anı Çek, Filmi Kilitle, Zamanı Gelince Yıka",
+    title: "Kapsül — Tek Kullanımlık 35mm Dijital Film Kamerası",
     description:
-      "Uygulama yok, hesap yok. Tek linkle herkes katılsın; 35mm analog fotoğraflar belirlediğin saatte hep birlikte yıkansın.",
+      "Uygulama yok, hesap yok. Tek linkle herkes katılsın; 35mm analog efektli fotoğraflar belirlediğin saatte hep birlikte yıkansın.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kapsül — Tek Kullanımlık Dijital Film Kamerası",
+    title: "Kapsül — Tek Kullanımlık 35mm Dijital Film Kamerası",
     description:
-      "Arkadaşlarınla anı yakala, filmi kilitle, zamanı gelince hep birlikte yıka.",
+      "Uygulama yok, hesap yok. Arkadaşlarınla anı yakala, filmi kilitle, zamanı gelince hep birlikte yıka.",
   },
   alternates: {
     canonical: SITE_URL,
@@ -77,8 +77,6 @@ export const viewport: Viewport = {
   themeColor: "#060607",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
 };
 
