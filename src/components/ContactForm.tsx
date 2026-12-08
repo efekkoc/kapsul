@@ -45,7 +45,7 @@ export function ContactForm() {
               name="name"
               type="text"
               required
-              placeholder={isEn ? "e.g. Alex Taylor" : "Örn: Efe Koç"}
+              placeholder={isEn ? "e.g. Alex Taylor" : "Örn: Deniz Yılmaz"}
               className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
             />
           </div>
@@ -62,7 +62,7 @@ export function ContactForm() {
               name="email"
               type="email"
               required
-              placeholder={isEn ? "alex@example.com" : "efe@ornek.com"}
+              placeholder={isEn ? "alex@example.com" : "ornek@eposta.com"}
               className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-4 py-3 text-sm text-white placeholder:text-zinc-500 transition focus:border-white/40 focus:bg-black/60 focus:outline-none focus:ring-2 focus:ring-white/15"
             />
           </div>

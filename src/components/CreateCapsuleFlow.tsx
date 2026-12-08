@@ -354,6 +354,21 @@ export function CreateCapsuleFlow() {
   }
 
   function applyEventTemplate(tpl: (typeof EVENT_TEMPLATES)[number]) {
+    if (activeTemplateId === tpl.id) {
+      setActiveTemplateId(null);
+      setMaxShots(10);
+      setRevealPreset("tomorrow_noon");
+      setFrameTheme("cream");
+      setPrompts([]);
+      showToast(
+        isEn
+          ? "Template cleared — custom settings active."
+          : "Şablon kaldırıldı — kendi ayarlarını belirleyebilirsin.",
+        "success",
+        1800
+      );
+      return;
+    }
     setActiveTemplateId(tpl.id);
     setMaxShots(tpl.maxShots);
     setRevealPreset(tpl.revealPreset);
@@ -716,7 +731,7 @@ export function CreateCapsuleFlow() {
           </div>
 
           {/* 4 Quick Event Templates */}
-          <div className="mb-3 grid grid-cols-4 gap-1.5">
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
             {EVENT_TEMPLATES.map((tpl) => {
               const active = activeTemplateId === tpl.id;
               return (
@@ -724,14 +739,14 @@ export function CreateCapsuleFlow() {
                   key={tpl.id}
                   type="button"
                   onClick={() => applyEventTemplate(tpl)}
-                  className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-medium transition active:scale-95 ${
+                  className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-[11px] font-medium transition active:scale-95 ${
                     active
                       ? "border-white bg-white text-zinc-950 shadow-sm"
                       : "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:text-white"
                   }`}
                 >
                   <span>{tpl.emoji}</span>
-                  <span className="truncate">
+                  <span>
                     {isEn ? tpl.enLabel : tpl.label}
                   </span>
                 </button>
@@ -1183,7 +1198,7 @@ export function CreateCapsuleFlow() {
 
                   {/* Party Prompts */}
                   <div>
-                    <div className="mb-1.5 flex items-center justify-between">
+                    <div className="mb-1 flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-200">
                         {isEn ? "Party Photo Challenges" : "Parti Görevleri"}
                       </span>
@@ -1191,6 +1206,11 @@ export function CreateCapsuleFlow() {
                         {prompts.length}/6
                       </span>
                     </div>
+                    <p className="mb-2 text-[11px] leading-relaxed text-zinc-400">
+                      {isEn
+                        ? "Fun shot ideas shown on guests' camera screens. Pick presets, add your own, or leave empty."
+                        : "Misafirler kamerayı açtığında ekranda görünen eğlenceli çekim fikirleri. İstersen seç, kendi görevini ekle ya da boş bırak."}
+                    </p>
                     <div className="flex flex-wrap gap-1.5">
                       {(isEn
                         ? [
@@ -1294,6 +1314,15 @@ export function CreateCapsuleFlow() {
                 </>
               )}
             </button>
+
+            <div className="flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-[11px] leading-relaxed text-zinc-400">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              <span>
+                {isEn
+                  ? "Your photos stay private. Only people with your secret link (and optional PIN) can access your capsule; photos are never listed publicly or indexed by search engines."
+                  : "Fotoğraflarınız size özeldir. Kapsülünüze yalnızca gizli linke (ve varsa giriş şifresine) sahip kişiler erişebilir; içerikler halka açık galerilerde paylaşılmaz ve arama motorlarına kapatılır."}
+              </span>
+            </div>
           </form>
 
           {/* Minimal How It Works & SEO FAQ */}
