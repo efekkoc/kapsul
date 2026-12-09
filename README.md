@@ -8,6 +8,8 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 
 <p align="center">
   <a href="https://www.kapsulcam.com.tr"><img src="https://img.shields.io/badge/LIVE%20APP-kapsulcam.com.tr-FFFFFF?style=for-the-badge&logo=vercel&logoColor=000000" alt="Live App" /></a>
+  <a href="https://instagram.com/kapsulcam"><img src="https://img.shields.io/badge/Instagram-@kapsulcam-18181B?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram" /></a>
+  <a href="https://x.com/kapsulcam"><img src="https://img.shields.io/badge/X-@kapsulcam-18181B?style=for-the-badge&logo=x&logoColor=white" alt="X" /></a>
   <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=next.js&logoColor=white" alt="Next.js 15" />
   <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind%20CSS-v4-38BDF8?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
@@ -112,7 +114,8 @@ No app install. No sign-up. One link or QR code — everyone shoots live, and th
 | **Media Storage** | 3-tier hybrid storage adapter (Cloudflare R2 → Supabase Private Storage Bucket → Local dev fallback) with short-lived signed URLs for photos, videos & voice notes |
 | **Offline Resilience** | IndexedDB persistent shot queue with automatic online sync |
 | **Client-Side Media Engine** | HTML5 Canvas 35mm film processor & double exposure compositor, Web Audio API shutter synth, `MediaRecorder`, `JSZip`, QR & Contact Sheet generators |
-| **Deployment & SEO** | Vercel Production (`https://www.kapsulcam.com.tr`), dynamic OG images, `sitemap.xml`, `robots.txt` & JSON-LD |
+| **API & PIN Security** | IP-based API rate limiting (`verify-pin`, `capsules`, `upload-url`, `photos`), HMAC-SHA256 signed `HttpOnly` PIN access cookies, and `noindex` privacy isolation on `/c/[slug]` |
+| **Deployment, A11y & SEO** | Vercel Production (`https://www.kapsulcam.com.tr`), pinch-zoom & `prefers-reduced-motion` support, dynamic OG images, `sitemap.xml`, `robots.txt` & JSON-LD (`WebApplication`, `FAQPage`) |
 
 ---
 
