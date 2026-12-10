@@ -21,12 +21,12 @@ export function PrivacyView() {
 
           <section className="rounded-[24px] border border-white/[0.08] bg-white/[0.03] p-6">
             <h2 className="text-lg font-semibold text-white mb-3">
-              {isEn ? "1. Scope" : "1. Kimler İçin?"}
+              {isEn ? "1. Data Controller & Scope" : "1. Veri Sorumlusu ve Kapsam"}
             </h2>
             <p className="text-zinc-300 text-sm leading-relaxed">
               {isEn
-                ? "This privacy policy applies to users of the Kapsül Cam (kapsulcam.com.tr) website and web application. Personal data is processed in accordance with Turkish Personal Data Protection Law No. 6698 (KVKK)."
-                : "Bu gizlilik politikası, Kapsül Cam (kapsulcam.com.tr) web sitesi ve web uygulaması kullanıcıları için geçerlidir. Kapsül Cam, Türkiye Cumhuriyeti 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) uyarınca işlemleri gerçekleştirir."}
+                ? "This privacy policy applies to users of Kapsül (kapsulcam.com.tr). As data controller, Kapsül Cam (contact: kapsulcamapp@gmail.com) processes personal data in accordance with Turkish Personal Data Protection Law No. 6698 (KVKK)."
+                : "Bu gizlilik politikası, Kapsül (kapsulcam.com.tr) web sitesi ve web uygulaması kullanıcıları için geçerlidir. Veri sorumlusu sıfatıyla Kapsül Cam (iletişim: kapsulcamapp@gmail.com), 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) uyarınca kişisel verileri işler."}
             </p>
           </section>
 
@@ -98,12 +98,12 @@ export function PrivacyView() {
 
           <section className="rounded-[24px] border border-white/[0.08] bg-white/[0.03] p-6">
             <h2 className="text-lg font-semibold text-white mb-3">
-              {isEn ? "4. Data Sharing" : "4. Verilerin Paylaşılması"}
+              {isEn ? "4. Legal Basis, Retention & Cross-Border Transfer" : "4. Hukuki Sebep, Saklama Süresi ve Yurt Dışı Aktarım"}
             </h2>
             <p className="text-zinc-300 text-sm leading-relaxed">
               {isEn
-                ? "Your data may be processed by our infrastructure providers (Supabase, Cloudflare R2, Vercel) solely to operate the service. Your data is never sold or shared with third parties for advertising."
-                : "Kişisel verileriniz yalnızca hizmeti sunmak amacıyla altyapı sağlayıcılarımızla (Supabase, Cloudflare R2, Vercel) paylaşılabilir. Verileriniz hiçbir koşulda üçüncü taraflarla ticari amaçla paylaşılmaz."}
+                ? "Personal data is processed on the legal grounds of performance of a service requested by the user (KVKK Art. 5/2-c) and legitimate interest for technical security (KVKK Art. 5/2-f). Capsule photos, videos, and metadata are retained until the capsule host permanently deletes the capsule or individual frames, or upon a verified KVKK erasure request. Infrastructure providers (Supabase, Cloudflare R2, Vercel) may process data on servers located abroad in line with KVKK Art. 9 safeguards; data is never sold or used for advertising."
+                : "Kişisel verileriniz; talep ettiğiniz kapsül hizmetinin kurulması ve ifası (KVKK m. 5/2-c) ile sistem güvenliğinin sağlanmasına yönelik meşru menfaat (KVKK m. 5/2-f) hukuki sebeplerine dayanılarak işlenir. Kapsül içi fotoğraf, video ve ses notları; ev sahibi kapsülü veya ilgili kareyi kalıcı olarak silene ya da KVKK kapsamında silme talebiniz yerine getirilene kadar saklanır. Hizmetin çalıştırılabilmesi için altyapı sağlayıcılarımız (Supabase, Cloudflare R2, Vercel) üzerinden yurt dışı sunucularda teknik barındırma yapılabilmektedir; verileriniz hiçbir koşulda üçüncü taraflara satılmaz veya reklam amacıyla paylaşılmaz."}
             </p>
           </section>
 

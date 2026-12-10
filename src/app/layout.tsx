@@ -49,9 +49,6 @@ export const metadata: Metadata = {
     description:
       "Uygulama yok, hesap yok. Arkadaşlarınla anı yakala, filmi kilitle, zamanı gelince hep birlikte yıka.",
   },
-  alternates: {
-    canonical: SITE_URL,
-  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

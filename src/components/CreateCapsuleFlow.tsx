@@ -1590,7 +1590,24 @@ export function CreateCapsuleFlow() {
                   <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
                     {isEn
                       ? "You can set 5 to 20 shots per guest (up to 50 via API) and set reveal time up to 90 days ahead. Anyone with the link can join."
-                      : "Kişi başı poz hakkını 5 ile 20 arasında seçebilir, yıkanma saatini 90 güne kadar ileriye ayarlayabilirsin. Linke sahip tüm misafirlerin katılabilir."}
+                      : "Kişi başı poz hakkını 5 ile 20 arasında seçebilir, yıkanma saatini 90 güne kadar ileriye ayarlayabilirsin. Linke sahip tüm misafirler katılabilir."}
+                  </p>
+                </details>
+                <details className="group py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-zinc-200 hover:text-white">
+                    <span>
+                      {isEn
+                        ? "How long are photos stored and when are they deleted?"
+                        : "Fotoğraflar ne kadar süre saklanır, sonra silinir mi?"}
+                    </span>
+                    <span className="text-zinc-500 transition group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? "Your capsule gallery stays accessible via its private link until the host permanently deletes it (or individual photos) from the host controls, or upon a KVKK deletion request."
+                      : "Kapsül galerisi, ev sahibi yönetici panelinden tek tek kareleri veya tüm kapsülü kalıcı olarak silene kadar (ya da KVKK kapsamında silme talebi iletilene kadar) gizli bağlantısı üzerinden erişilebilir kalır."}
                   </p>
                 </details>
               </div>

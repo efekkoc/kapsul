@@ -31,7 +31,7 @@ export const BLOG_POSTS: BlogPost[] = [
     enCategory: "Weddings",
     readTime: "3 dk okuma",
     enReadTime: "3 min read",
-    date: "15 Aralık 2024",
+    date: "5 Aralık 2026",
     enDate: "Dec 15, 2024",
     sections: [
       {
@@ -69,7 +69,7 @@ export const BLOG_POSTS: BlogPost[] = [
     enCategory: "Parties",
     readTime: "3 dk okuma",
     enReadTime: "3 min read",
-    date: "5 Aralık 2024",
+    date: "1 Aralık 2026",
     enDate: "Dec 5, 2024",
     sections: [
       {
@@ -107,7 +107,7 @@ export const BLOG_POSTS: BlogPost[] = [
     enCategory: "Event Guide",
     readTime: "4 dk okuma",
     enReadTime: "4 min read",
-    date: "20 Kasım 2024",
+    date: "24 Kasım 2026",
     enDate: "Nov 20, 2024",
     sections: [
       {

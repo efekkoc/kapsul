@@ -15,11 +15,20 @@ export async function generateMetadata({
   const { slug } = await params;
   const post = getBlogPostBySlug(slug);
   if (!post) {
-    return { title: "Yazı Bulunamadı | Kapsül Cam" };
+    return { title: "Yazı Bulunamadı" };
   }
   return {
-    title: `${post.title} | Kapsül Cam`,
+    title: post.title,
     description: post.excerpt,
+    alternates: {
+      canonical: `/blog/${post.slug}`,
+    },
+    openGraph: {
+      title: `${post.title} | Kapsül`,
+      description: post.excerpt,
+      url: `/blog/${post.slug}`,
+      type: "article",
+    },
   };
 }
 

@@ -174,6 +174,35 @@ export function GuestOnboardingModal({
             ? "No sign-up · Your shots stay sealed until reveal time"
             : "Hesap gerekmez · Çektiğin anılar yıkanana kadar zarfta bekler"}
         </p>
+        <p className="mt-2 text-center text-[10px] leading-relaxed text-zinc-500">
+          {isEn ? (
+            <>
+              By continuing, you acknowledge our{" "}
+              <a
+                href="/gizlilik-politikasi"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-zinc-300"
+              >
+                Privacy Policy (KVKK)
+              </a>{" "}
+              for processing your name and captures in this capsule.
+            </>
+          ) : (
+            <>
+              Devam ederek adının ve çekimlerinin bu kapsülde işlenmesine dair{" "}
+              <a
+                href="/gizlilik-politikasi"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-zinc-300"
+              >
+                Gizlilik Politikası (KVKK)
+              </a>
+              &apos;nı incelediğini onaylarsın.
+            </>
+          )}
+        </p>
       </div>
     </div>
   );

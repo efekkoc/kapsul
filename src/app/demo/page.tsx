@@ -2,9 +2,16 @@ import type { Metadata } from "next";
 import { DemoGalleryView } from "@/components/DemoGalleryView";
 
 export const metadata: Metadata = {
-  title: "Örnek Galeri (Demo) | Kapsül Cam",
+  title: "Örnek Galeri (Demo)",
   description:
-    "Kapsül Cam ile yıkanmış 35mm Polaroid galeri deneyimini canlı olarak inceleyin.",
+    "Kapsül ile yıkanmış 35mm analog efektli Polaroid galeri deneyimini canlı olarak inceleyin.",
+  alternates: { canonical: "/demo" },
+  openGraph: {
+    title: "Örnek Galeri (Demo) | Kapsül",
+    description:
+      "Kapsül ile yıkanmış 35mm analog efektli Polaroid galeri deneyimini canlı olarak inceleyin.",
+    url: "/demo",
+  },
 };
 
 export default function DemoPage() {
