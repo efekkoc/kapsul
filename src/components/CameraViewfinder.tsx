@@ -2189,7 +2189,7 @@ export function CameraViewfinder({
         className="relative z-20 border-t border-white/10 bg-[#060607] px-5 pt-2.5"
         style={{
           paddingBottom: isMobileBrowser
-            ? "calc(env(safe-area-inset-bottom, 0px) + 74px)"
+            ? "calc(env(safe-area-inset-bottom, 0px) + 38px)"
             : "calc(env(safe-area-inset-bottom, 0px) + 18px)",
         }}
       >
