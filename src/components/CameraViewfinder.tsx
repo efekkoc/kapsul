@@ -6,6 +6,7 @@ import {
   BellRing,
   CameraOff,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -206,6 +207,21 @@ export function CameraViewfinder({
   const [notifySaving, setNotifySaving] = useState<boolean>(false);
   const [notifySaved, setNotifySaved] = useState<boolean>(false);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
+  const [islandExpanded, setIslandExpanded] = useState<boolean>(false);
+  const [isMobileBrowser, setIsMobileBrowser] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const update = () => {
+      const standalone =
+        window.matchMedia?.("(display-mode: standalone)")?.matches ||
+        Boolean((navigator as { standalone?: boolean }).standalone);
+      setIsMobileBrowser(window.innerWidth < 640 && !standalone);
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
   const [dockedShot, setDockedShot] = useState<{
     id: number;
     shotNumber: number;
@@ -1886,188 +1902,169 @@ export function CameraViewfinder({
           </div>
         )}
 
-        {/* Top HUD overlay */}
+        {/* Top HUD overlay — Dynamic Island Live Capsule Widget */}
         <header
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 via-black/40 to-transparent px-4 pb-8 pt-4"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 via-black/35 to-transparent px-3 pb-6 pt-3"
           style={{
-            paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)",
+            paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)",
           }}
         >
-          <div className="mx-auto flex max-w-md items-start justify-between gap-3">
-            <div className="pointer-events-auto min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight text-white drop-shadow">
+          <div className="mx-auto flex w-full max-w-md flex-col items-center gap-2">
+            {/* Dynamic Island Pill */}
+            <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/85 px-3 py-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  totalPhotos > 0
+                    ? "animate-pulse bg-emerald-400"
+                    : "bg-white/70"
+                }`}
+              />
+              <h1 className="max-w-[108px] truncate text-xs font-semibold tracking-tight text-white">
                 {capsule.title}
               </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleDownloadReminder}
-                  title="Yıkanma saatini takvime hatırlatıcı olarak ekle"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-2.5 py-1 backdrop-blur-xl transition active:scale-95 hover:border-white/35"
-                >
-                  <Clock className="h-3 w-3 text-zinc-300" />
-                  <span className="font-mono text-[11px] font-medium text-zinc-100">
-                    {isEn ? "Reveals in: " : "Yıkanmaya: "}
-                    {formatCountdownTurkish(remainingMs)}
-                  </span>
-                  <BellRing className="h-3 w-3 text-zinc-400" />
-                </button>
-
-                {totalPhotos > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/50 px-2.5 py-1 font-mono text-[10px] text-zinc-200 backdrop-blur-xl">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                    <Users className="h-2.5 w-2.5 text-zinc-400" />
-                    {Math.max(1, participantCount)}{" "}
-                    {isEn ? "guests" : "kişi"} · {totalPhotos}{" "}
-                    {isEn ? "shots" : "poz"}
-                  </span>
-                )}
-
-                {offlineQueuedCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 py-1 font-mono text-[10px] text-amber-200 backdrop-blur-xl">
-                    <WifiOff className="h-3 w-3" />
-                    {isEn
-                      ? `${offlineQueuedCount} queued`
-                      : `${offlineQueuedCount} poz sırada`}
-                  </span>
-                )}
-
-                {pendingUploads > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-xl">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                    {isEn ? "Saving" : "Kaydediliyor"}
-                  </span>
-                )}
-
-                {capsule.blind_mode && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-200 backdrop-blur-xl">
-                    {isEn ? "BLIND MODE" : "KÖR MOD"}
-                  </span>
-                )}
-
-                {capsulePrompts.length > 0 && !isOutOfShots && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActivePromptIndex((prev) =>
-                        prev + 1 >= capsulePrompts.length ? -1 : prev + 1
-                      )
-                    }
-                    className="pointer-events-auto inline-flex max-w-[210px] items-center gap-1.5 truncate rounded-full border border-white/20 bg-black/65 px-2.5 py-1 text-[10px] font-medium text-zinc-100 backdrop-blur-xl transition hover:border-white/40"
-                    title={
-                      isEn
-                        ? "Tap to switch photo challenge"
-                        : "Görevi değiştirmek için dokun"
-                    }
-                  >
-                    <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
-                    <span className="truncate">
-                      {activePrompt
-                        ? activePrompt
-                        : isEn
-                          ? "Show challenge"
-                          : "Görev seç"}
-                    </span>
-                  </button>
-                )}
-              </div>
+              <span className="text-zinc-600">·</span>
+              <span className="shrink-0 font-mono text-[11px] font-semibold text-white">
+                {shotsRemaining}/{capsule.max_shots}
+              </span>
+              <span className="text-zinc-600">·</span>
+              <button
+                type="button"
+                onClick={handleDownloadReminder}
+                title="Yıkanma saatini takvime hatırlatıcı olarak ekle"
+                className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-zinc-200 transition active:scale-95 hover:text-white"
+              >
+                <Clock className="h-3 w-3 text-zinc-400" />
+                <span>{formatCountdownTurkish(remainingMs)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIslandExpanded((v) => !v)}
+                aria-label={isEn ? "Camera tools" : "Kamera araçları"}
+                className="ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-zinc-200 transition active:scale-90 hover:bg-white/20 hover:text-white"
+              >
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    islandExpanded ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
             </div>
 
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-              <div className="rounded-full border border-white/20 bg-black/55 px-2.5 py-1.5 font-mono text-xs font-semibold text-white backdrop-blur-xl">
-                {shotsRemaining}/{capsule.max_shots}
+            {/* Expandable Dynamic Island Controls Drawer */}
+            {islandExpanded && (
+              <div className="pointer-events-auto flex w-full max-w-sm flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-black/85 p-2 shadow-2xl backdrop-blur-2xl">
+                <LanguageSwitchButton className="h-8 py-0 bg-white/[0.06]" />
+                {!isOutOfShots && Math.abs(exposureEv) >= 0.05 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExposureSlider((s) => !s);
+                      scheduleExposureHide();
+                    }}
+                    aria-label="Pozlama ayarı"
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2 font-mono text-[10px] font-semibold text-white transition active:scale-90"
+                  >
+                    <Sun className="h-3 w-3" />
+                    {exposureEv > 0
+                      ? `+${exposureEv.toFixed(1)}`
+                      : exposureEv.toFixed(1)}
+                  </button>
+                )}
+                {!isOutOfShots && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGrid((g) => !g)}
+                    aria-label="Izgara çizgileri"
+                    className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-90 ${
+                      showGrid
+                        ? "border-white bg-white text-zinc-950"
+                        : "border-white/15 bg-white/[0.06] text-zinc-300 hover:border-white/35 hover:text-white"
+                    }`}
+                  >
+                    <Grid3x3 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {!isOutOfShots && captureMode === "photo" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelSelfTimer();
+                      setTimerSeconds((prev) => {
+                        const next: 0 | 3 | 10 =
+                          prev === 0 ? 3 : prev === 3 ? 10 : 0;
+                        showToast(
+                          next === 0
+                            ? "Zamanlayıcı kapalı"
+                            : `Zamanlayıcı: ${next} saniye`,
+                          "info",
+                          1400
+                        );
+                        return next;
+                      });
+                    }}
+                    aria-label="Zamanlayıcı"
+                    className={`flex h-8 items-center justify-center gap-1 rounded-full border px-2 font-mono text-[10px] font-semibold transition active:scale-90 ${
+                      timerSeconds > 0
+                        ? "border-white bg-white text-zinc-950"
+                        : "w-8 border-white/15 bg-white/[0.06] px-0 text-zinc-300 hover:border-white/35 hover:text-white"
+                    }`}
+                  >
+                    <Timer className="h-3.5 w-3.5" />
+                    {timerSeconds > 0 && <span>{timerSeconds}s</span>}
+                  </button>
+                )}
+                {!isOutOfShots && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMirrored((m) => {
+                        const next = !m;
+                        showToast(
+                          next
+                            ? isEn
+                              ? "Mirror mode on"
+                              : "Ayna modu açık"
+                            : isEn
+                              ? "Mirror mode off"
+                              : "Ayna modu kapalı",
+                          "info",
+                          1400
+                        );
+                        return next;
+                      });
+                    }}
+                    aria-label={
+                      isEn
+                        ? "Flip camera horizontally"
+                        : "Kamerayı yatay çevir (ayna)"
+                    }
+                    title={isEn ? "Mirror" : "Ayna"}
+                    className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-90 ${
+                      isMirrored
+                        ? "border-white bg-white text-zinc-950"
+                        : "border-white/15 bg-white/[0.06] text-zinc-300 hover:border-white/35 hover:text-white"
+                    }`}
+                  >
+                    <FlipHorizontal2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((s) => !s)}
+                  aria-label={soundEnabled ? "Sesi kapat" : "Sesi aç"}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-zinc-200 transition active:scale-90 hover:border-white/35 hover:text-white"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                  )}
+                </button>
               </div>
-              <LanguageSwitchButton className="h-8 py-0 bg-black/55" />
-              {!isOutOfShots && Math.abs(exposureEv) >= 0.05 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExposureSlider((s) => !s);
-                    scheduleExposureHide();
-                  }}
-                  aria-label="Pozlama ayarı"
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2 font-mono text-[10px] font-semibold text-white backdrop-blur-xl transition active:scale-90"
-                >
-                  <Sun className="h-3 w-3" />
-                  {exposureEv > 0
-                    ? `+${exposureEv.toFixed(1)}`
-                    : exposureEv.toFixed(1)}
-                </button>
-              )}
-              {!isOutOfShots && (
-                <button
-                  type="button"
-                  onClick={() => setShowGrid((g) => !g)}
-                  aria-label="Izgara çizgileri"
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
-                    showGrid
-                      ? "border-white bg-white text-zinc-950"
-                      : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
-                  }`}
-                >
-                  <Grid3x3 className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {!isOutOfShots && captureMode === "photo" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    cancelSelfTimer();
-                    setTimerSeconds((prev) => {
-                      const next: 0 | 3 | 10 =
-                        prev === 0 ? 3 : prev === 3 ? 10 : 0;
-                      showToast(
-                        next === 0
-                          ? "Zamanlayıcı kapalı"
-                          : `Zamanlayıcı: ${next} saniye`,
-                        "info",
-                        1400
-                      );
-                      return next;
-                    });
-                  }}
-                  aria-label="Zamanlayıcı"
-                  className={`flex h-8 items-center justify-center gap-1 rounded-full border px-2 font-mono text-[10px] font-semibold backdrop-blur-xl transition active:scale-90 ${
-                    timerSeconds > 0
-                      ? "border-white bg-white text-zinc-950"
-                      : "w-8 border-white/15 bg-black/55 px-0 text-zinc-300 hover:border-white/35 hover:text-white"
-                  }`}
-                >
-                  <Timer className="h-3.5 w-3.5" />
-                  {timerSeconds > 0 && <span>{timerSeconds}s</span>}
-                </button>
-              )}
-              {!isOutOfShots && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMirrored((m) => {
-                      const next = !m;
-                      showToast(
-                        next
-                          ? isEn
-                            ? "Mirror mode on"
-                            : "Ayna modu açık"
-                          : isEn
-                          ? "Mirror mode off"
-                          : "Ayna modu kapalı",
-                        "info",
-                        1400
-                      );
-                      return next;
-                    });
-                  }}
-                  aria-label={isEn ? "Flip camera horizontally" : "Kamerayı yatay çevir (ayna)"}
-                  title={isEn ? "Mirror" : "Ayna"}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
-                    isMirrored
-                      ? "border-white bg-white text-zinc-950"
-                      : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
-                  }`}
-                >
-                  <FlipHorizontal2 className="h-3.5 w-3.5" />
-                </button>
-              )}
+            )}
+
+            {/* Quick-access icons + live status badges (wraps cleanly on 390px) */}
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
               {!isOutOfShots && (
                 <button
                   type="button"
@@ -2087,57 +2084,101 @@ export function CameraViewfinder({
                     });
                   }}
                   aria-label={flashEnabled ? "Flaşı kapat" : "Flaşı aç"}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border backdrop-blur-xl transition active:scale-90 ${
                     flashEnabled
                       ? "border-white bg-white text-zinc-950"
                       : "border-white/15 bg-black/55 text-zinc-300 hover:border-white/35 hover:text-white"
                   }`}
                 >
                   {flashEnabled ? (
-                    <Zap className="h-3.5 w-3.5 fill-zinc-950" />
+                    <Zap className="h-3 w-3 fill-zinc-950" />
                   ) : (
-                    <ZapOff className="h-3.5 w-3.5" />
+                    <ZapOff className="h-3 w-3" />
                   )}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setSoundEnabled((s) => !s)}
-                aria-label={soundEnabled ? "Sesi kapat" : "Sesi aç"}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-200 backdrop-blur-xl transition active:scale-90 hover:border-white/35 hover:text-white"
-              >
-                {soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5" />
-                ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
-                )}
-              </button>
               {hostToken && (
                 <button
                   type="button"
                   onClick={() => setShowHostModal(true)}
                   aria-label="Ev sahibi kontrolleri"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white backdrop-blur-xl transition active:scale-90 hover:bg-white/25"
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white backdrop-blur-xl transition active:scale-90 hover:bg-white/25"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <SlidersHorizontal className="h-3 w-3" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowQrModal(true)}
                 aria-label="QR kod ile davet et"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-200 backdrop-blur-xl transition active:scale-90 hover:border-white/35 hover:text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-200 backdrop-blur-xl transition active:scale-90 hover:border-white/35 hover:text-white"
               >
-                <QrCode className="h-3.5 w-3.5" />
+                <QrCode className="h-3 w-3" />
               </button>
               <button
                 type="button"
                 onClick={handleShareLink}
                 aria-label="Kapsülü paylaş"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-200 backdrop-blur-xl transition active:scale-90 hover:border-white/35 hover:text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-200 backdrop-blur-xl transition active:scale-90 hover:border-white/35 hover:text-white"
               >
-                <Share2 className="h-3.5 w-3.5" />
+                <Share2 className="h-3 w-3" />
               </button>
+
+              {totalPhotos > 0 && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2.5 font-mono text-[10px] text-zinc-200 backdrop-blur-xl">
+                  <Users className="h-2.5 w-2.5 text-zinc-400" />
+                  {Math.max(1, participantCount)} {isEn ? "guests" : "kişi"} ·{" "}
+                  {totalPhotos} {isEn ? "shots" : "poz"}
+                </span>
+              )}
+
+              {offlineQueuedCount > 0 && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 font-mono text-[10px] text-amber-200 backdrop-blur-xl">
+                  <WifiOff className="h-3 w-3" />
+                  {isEn
+                    ? `${offlineQueuedCount} queued`
+                    : `${offlineQueuedCount} poz sırada`}
+                </span>
+              )}
+
+              {pendingUploads > 0 && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full border border-white/12 bg-black/55 px-2 font-mono text-[10px] text-zinc-300 backdrop-blur-xl">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                  {isEn ? "Saving" : "Kaydediliyor"}
+                </span>
+              )}
+
+              {capsule.blind_mode && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-400/35 bg-black/60 px-2.5 font-mono text-[10px] font-semibold text-amber-200 backdrop-blur-xl">
+                  {isEn ? "BLIND" : "KÖR MOD"}
+                </span>
+              )}
+
+              {capsulePrompts.length > 0 && !isOutOfShots && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePromptIndex((prev) =>
+                      prev + 1 >= capsulePrompts.length ? -1 : prev + 1
+                    )
+                  }
+                  className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full border border-white/20 bg-black/65 px-2.5 text-[10px] font-medium text-zinc-100 backdrop-blur-xl transition hover:border-white/40"
+                  title={
+                    isEn
+                      ? "Tap to switch photo challenge"
+                      : "Görevi değiştirmek için dokun"
+                  }
+                >
+                  <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
+                  <span className="truncate">
+                    {activePrompt
+                      ? activePrompt
+                      : isEn
+                        ? "Challenge"
+                        : "Görev seç"}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -2145,14 +2186,16 @@ export function CameraViewfinder({
 
       {/* Bottom tactile analog camera controls */}
       <footer
-        className="relative z-20 border-t border-white/10 bg-[#060607] px-5 pt-3"
+        className="relative z-20 border-t border-white/10 bg-[#060607] px-5 pt-2.5"
         style={{
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
+          paddingBottom: isMobileBrowser
+            ? "calc(env(safe-area-inset-bottom, 0px) + 74px)"
+            : "calc(env(safe-area-inset-bottom, 0px) + 18px)",
         }}
       >
         {/* Mode Switcher (FOTO / VİDEO) + 5 Analog Filters */}
         {!isOutOfShots && (
-          <div className="mx-auto mb-3.5 max-w-md space-y-2.5">
+          <div className="mx-auto mb-2.5 max-w-md space-y-2">
             <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2">
               <button
                 type="button"
