@@ -22,7 +22,17 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+  overflow-x: clip;
   color-scheme: dark;
+}
+
+/* Prevent iOS Safari automatic page zoom when focusing inputs under 16px */
+@media (max-width: 639px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 /* Native datetime-local dark monochrome styling */

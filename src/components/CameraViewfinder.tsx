@@ -212,6 +212,7 @@ export function CameraViewfinder({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    window.scrollTo(0, 0);
     const update = () => {
       const standalone =
         window.matchMedia?.("(display-mode: standalone)")?.matches ||
@@ -1214,7 +1215,7 @@ export function CameraViewfinder({
   }
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#060607] select-none">
+    <div className="relative flex h-dvh w-full max-w-[100vw] touch-manipulation flex-col overflow-hidden bg-[#060607] select-none">
       {/* Full-screen live camera preview with pinch-to-zoom & tap-to-focus */}
       <div
         className="relative flex-1 overflow-hidden bg-black"

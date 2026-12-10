@@ -114,7 +114,6 @@ export function GuestOnboardingModal({
             <input
               id="guest-name-input"
               type="text"
-              autoFocus
               maxLength={40}
               value={name}
               onChange={(e) => {
