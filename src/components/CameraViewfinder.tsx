@@ -2186,10 +2186,10 @@ export function CameraViewfinder({
 
       {/* Bottom tactile analog camera controls */}
       <footer
-        className="relative z-20 border-t border-white/10 bg-[#060607] px-5 pt-2.5"
+        className="relative z-20 w-full max-w-full overflow-x-hidden border-t border-white/10 bg-[#060607] px-4 pt-2.5"
         style={{
           paddingBottom: isMobileBrowser
-            ? "max(78px, calc(env(safe-area-inset-bottom, 0px) + 46px))"
+            ? "max(94px, calc(env(safe-area-inset-bottom, 0px) + 60px))"
             : "calc(env(safe-area-inset-bottom, 0px) + 18px)",
         }}
       >
