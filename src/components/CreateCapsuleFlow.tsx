@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { track } from "@vercel/analytics";
 import {
   Aperture,
   BellRing,
@@ -316,6 +317,11 @@ export function CreateCapsuleFlow() {
       });
       setCreatedPin(enablePin ? cleanPin : null);
       setCreatedCapsule(capsule);
+      track("capsule_created", {
+        maxShots: capsule.max_shots,
+        hasPin: Boolean(enablePin),
+        template: activeTemplateId ?? "custom",
+      });
       if (typeof window !== "undefined") {
         window.history.replaceState({}, "", `/?created=${capsule.slug}`);
       }
